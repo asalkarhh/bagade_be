@@ -33,8 +33,11 @@ build/
 
 ### macOS ###
 .DS_Store
+<<<<<<< HEAD
 
 
 ### Environment Variables ###
 .env
 .env.*
+=======
+>>>>>>> 32fe2b94c1a75e7bf65cf291484421fd77baa156
