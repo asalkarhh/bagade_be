@@ -1,11 +1,10 @@
 spring:
   application:
     name: bagade-backend
-<<<<<<< HEAD
   config:           # <-- 2 spaces (correct)
     import: optional:file:.env[.properties]
-=======
->>>>>>> 32fe2b94c1a75e7bf65cf291484421fd77baa156
+# =======
+# >>>>>>> 32fe2b94c1a75e7bf65cf291484421fd77baa156
   datasource:
     url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/bagade_dev}
     username: ${SPRING_DATASOURCE_USERNAME:saurabhasalkar}
