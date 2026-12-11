@@ -3,8 +3,10 @@ package com.bagade.expense.controller;
 import com.bagade.auth.security.AppUserPrincipal;
 import com.bagade.common.dto.PagedResponse;
 import com.bagade.expense.dto.CreateExpenseRequest;
+import com.bagade.expense.dto.ExpenseDailySummaryResponse;
 import com.bagade.expense.dto.ExpenseResponse;
 import com.bagade.expense.dto.UpdateExpenseRequest;
+import com.bagade.expense.entity.ExpenseRelatedToType;
 import com.bagade.expense.service.ExpenseService;
 import jakarta.validation.Valid;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -33,9 +35,16 @@ public class ExpenseController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
             @RequestParam(required = false) String category,
+            @RequestParam(required = false) ExpenseRelatedToType relatedToType,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "25") int size) {
-        return ResponseEntity.ok(expenseService.listExpenses(from, to, category, page, size));
+        return ResponseEntity.ok(expenseService.listExpenses(from, to, category, relatedToType, page, size));
+    }
+
+    @GetMapping("/summary")
+    public ResponseEntity<ExpenseDailySummaryResponse> getDailySummary(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
+        return ResponseEntity.ok(expenseService.getDailySummary(date));
     }
 
     @PostMapping

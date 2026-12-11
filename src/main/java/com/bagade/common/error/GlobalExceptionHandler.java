@@ -62,6 +62,15 @@ public class GlobalExceptionHandler {
                 .body(new ApiErrorResponse("DUPLICATE_SKU", ex.getMessage(), requestId));
     }
 
+    @ExceptionHandler(DuplicateUsernameException.class)
+    public ResponseEntity<ApiErrorResponse> handleDuplicateUsername(
+            DuplicateUsernameException ex, HttpServletRequest request) {
+        String requestId = RequestIdFilter.getRequestId(request);
+        log.warn("[{}] Duplicate username conflict: {}", requestId, ex.getMessage());
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(new ApiErrorResponse("DUPLICATE_USERNAME", ex.getMessage(), requestId));
+    }
+
     @ExceptionHandler(IdempotencyConflictException.class)
     public ResponseEntity<ApiErrorResponse> handleIdempotencyConflict(
             IdempotencyConflictException ex, HttpServletRequest request) {

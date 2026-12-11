@@ -1,5 +1,7 @@
 package com.bagade.expense.service;
 
+import com.bagade.billing.entity.Customer;
+import com.bagade.billing.repository.CustomerRepository;
 import com.bagade.catalog.util.CatalogValues;
 import com.bagade.common.dto.PagedResponse;
 import com.bagade.common.error.FieldErrorItem;
@@ -8,12 +10,17 @@ import com.bagade.common.error.ResourceNotFoundException;
 import com.bagade.common.error.StaleVersionException;
 import com.bagade.common.util.PaginationHelper;
 import com.bagade.expense.dto.CreateExpenseRequest;
+import com.bagade.expense.dto.ExpenseDailySummaryResponse;
 import com.bagade.expense.dto.ExpenseResponse;
 import com.bagade.expense.dto.UpdateExpenseRequest;
 import com.bagade.expense.entity.Expense;
+import com.bagade.expense.entity.ExpenseRelatedToType;
 import com.bagade.expense.repository.ExpenseRepository;
+import com.bagade.staff.entity.Employee;
+import com.bagade.staff.repository.EmployeeRepository;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
@@ -23,6 +30,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -31,12 +39,22 @@ import java.util.UUID;
 public class ExpenseService {
 
     private final ExpenseRepository expenseRepository;
+    private final EmployeeRepository employeeRepository;
+    private final CustomerRepository customerRepository;
+    private final ZoneId shopZone;
 
     @PersistenceContext
     private EntityManager entityManager;
 
-    public ExpenseService(ExpenseRepository expenseRepository) {
+    public ExpenseService(
+            ExpenseRepository expenseRepository,
+            EmployeeRepository employeeRepository,
+            CustomerRepository customerRepository,
+            @Value("${app.shop.timezone:Asia/Kolkata}") String shopTimezone) {
         this.expenseRepository = expenseRepository;
+        this.employeeRepository = employeeRepository;
+        this.customerRepository = customerRepository;
+        this.shopZone = ZoneId.of(shopTimezone);
     }
 
     @Transactional(readOnly = true)
@@ -44,6 +62,7 @@ public class ExpenseService {
             LocalDate from,
             LocalDate to,
             String category,
+            ExpenseRelatedToType relatedToType,
             int page,
             int size) {
         if (from != null && to != null && from.isAfter(to)) {
@@ -58,8 +77,27 @@ public class ExpenseService {
 
         Pageable pageable = PaginationHelper.createPageable(page, size, Sort.unsorted());
         String normalizedCategory = CatalogValues.normalizeOptionalText(category);
-        Page<Expense> result = expenseRepository.searchExpenses(from, to, normalizedCategory, pageable);
+        Page<Expense> result = expenseRepository.searchExpenses(from, to, normalizedCategory, relatedToType, pageable);
         return PagedResponse.from(result.map(this::toResponse));
+    }
+
+    @Transactional(readOnly = true)
+    public ExpenseDailySummaryResponse getDailySummary(LocalDate date) {
+        LocalDate targetDate = date != null ? date : LocalDate.now(shopZone);
+        BigDecimal total = expenseRepository.sumAmountByDate(targetDate);
+        BigDecimal shop = expenseRepository.sumAmountByDateAndRelatedToType(targetDate, ExpenseRelatedToType.SHOP);
+        BigDecimal staff = expenseRepository.sumAmountByDateAndRelatedToType(targetDate, ExpenseRelatedToType.STAFF);
+        BigDecimal customer = expenseRepository.sumAmountByDateAndRelatedToType(targetDate, ExpenseRelatedToType.CUSTOMER);
+        long count = expenseRepository.countByExpenseDate(targetDate);
+
+        return new ExpenseDailySummaryResponse(
+                targetDate,
+                CatalogValues.formatPrice(total),
+                CatalogValues.formatPrice(shop),
+                CatalogValues.formatPrice(staff),
+                CatalogValues.formatPrice(customer),
+                count
+        );
     }
 
     @Transactional
@@ -68,12 +106,26 @@ public class ExpenseService {
         BigDecimal amount = parsePositiveAmount(request.amount());
         String notes = CatalogValues.normalizeOptionalText(request.notes());
 
+        ExpenseRelatedToType relatedToType = request.relatedToType() != null
+                ? request.relatedToType()
+                : ExpenseRelatedToType.SHOP;
+        ResolvedRelation relation = resolveRelation(
+                relatedToType,
+                request.relatedPartyName(),
+                request.employeeId(),
+                request.customerId()
+        );
+
         Expense expense = expenseRepository.saveAndFlush(new Expense(
                 request.expenseDate(),
                 category,
                 amount,
                 request.paymentMode(),
                 notes,
+                relatedToType,
+                relation.relatedPartyName(),
+                relation.employeeId(),
+                relation.customerId(),
                 Instant.now(),
                 actorUserId
         ));
@@ -86,7 +138,11 @@ public class ExpenseService {
                 && request.category() == null
                 && request.amount() == null
                 && request.paymentMode() == null
-                && request.notes() == null) {
+                && request.notes() == null
+                && request.relatedToType() == null
+                && request.relatedPartyName() == null
+                && request.employeeId() == null
+                && request.customerId() == null) {
             throw new RequestValidationException("expense", "At least one editable field must be provided");
         }
 
@@ -126,10 +182,72 @@ public class ExpenseService {
             expense.setNotes(CatalogValues.normalizeOptionalText(request.notes()));
         }
 
+        if (request.relatedToType() != null
+                || request.relatedPartyName() != null
+                || request.employeeId() != null
+                || request.customerId() != null) {
+            ExpenseRelatedToType nextType = request.relatedToType() != null
+                    ? request.relatedToType()
+                    : expense.getRelatedToType();
+            String nextName = request.relatedPartyName() != null
+                    ? request.relatedPartyName()
+                    : (nextType == expense.getRelatedToType() ? expense.getRelatedPartyName() : null);
+            UUID nextEmployeeId = request.employeeId() != null
+                    ? request.employeeId()
+                    : (nextType == ExpenseRelatedToType.STAFF && request.relatedPartyName() == null ? expense.getEmployeeId() : null);
+            UUID nextCustomerId = request.customerId() != null
+                    ? request.customerId()
+                    : (nextType == ExpenseRelatedToType.CUSTOMER && request.relatedPartyName() == null ? expense.getCustomerId() : null);
+
+            ResolvedRelation relation = resolveRelation(nextType, nextName, nextEmployeeId, nextCustomerId);
+            expense.setRelatedToType(nextType);
+            expense.setRelatedPartyName(relation.relatedPartyName());
+            expense.setEmployeeId(relation.employeeId());
+            expense.setCustomerId(relation.customerId());
+        }
+
         expense.touchUpdatedAt(Instant.now());
         entityManager.flush();
 
         return toResponse(expense);
+    }
+
+    private record ResolvedRelation(String relatedPartyName, UUID employeeId, UUID customerId) {}
+
+    private ResolvedRelation resolveRelation(
+            ExpenseRelatedToType relatedToType,
+            String rawPartyName,
+            UUID employeeId,
+            UUID customerId) {
+        String partyName = CatalogValues.normalizeOptionalText(rawPartyName);
+
+        if (relatedToType == ExpenseRelatedToType.STAFF) {
+            if (employeeId != null) {
+                Employee employee = employeeRepository.findById(employeeId)
+                        .orElseThrow(() -> new ResourceNotFoundException("Employee not found"));
+                return new ResolvedRelation(
+                        partyName != null ? partyName : employee.getFullName(),
+                        employee.getId(),
+                        null
+                );
+            }
+            return new ResolvedRelation(partyName, null, null);
+        }
+
+        if (relatedToType == ExpenseRelatedToType.CUSTOMER) {
+            if (customerId != null) {
+                Customer customer = customerRepository.findById(customerId)
+                        .orElseThrow(() -> new ResourceNotFoundException("Customer not found"));
+                return new ResolvedRelation(
+                        partyName != null ? partyName : customer.getName(),
+                        null,
+                        customer.getId()
+                );
+            }
+            return new ResolvedRelation(partyName, null, null);
+        }
+
+        return new ResolvedRelation(partyName, null, null);
     }
 
     private BigDecimal parsePositiveAmount(String raw) {
@@ -148,6 +266,10 @@ public class ExpenseService {
                 CatalogValues.formatPrice(expense.getAmount()),
                 expense.getPaymentMode(),
                 expense.getNotes(),
+                expense.getRelatedToType(),
+                expense.getRelatedPartyName(),
+                expense.getEmployeeId(),
+                expense.getCustomerId(),
                 expense.getVersion()
         );
     }

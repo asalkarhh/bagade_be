@@ -266,15 +266,8 @@ class StockReceivingAndBarcodeIntegrationTest {
         return UUID.fromString(objectMapper.readTree(res.getResponse().getContentAsString()).get("skuId").asText());
     }
 
-    private UUID createVendor(SessionContext ctx, String name) throws Exception {
-        MvcResult res = mockMvc.perform(post("/api/v1/vendors")
-                        .session(ctx.session())
-                        .header("X-CSRF-Token", ctx.csrfToken())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(Map.of("name", name))))
-                .andExpect(status().isCreated())
-                .andReturn();
-        return UUID.fromString(objectMapper.readTree(res.getResponse().getContentAsString()).get("vendorId").asText());
+    private UUID createVendor(SessionContext ctx, String name) {
+        return vendorRepository.save(new com.bagade.purchasing.entity.Vendor(name, null, ownerUser.getId())).getId();
     }
 
     private JsonNode createPo(SessionContext ctx, UUID vendorId, UUID skuId, int qty) throws Exception {
@@ -300,6 +293,7 @@ class StockReceivingAndBarcodeIntegrationTest {
     @DisplayName("Worker receives 8 then 4 of 12 silk sarees; PO closes, movements/batches/stock update on inventory & catalog")
     void partialAndFinalPurchaseOrderReceiptsUpdatePoAndStockBalances() throws Exception {
         SessionContext worker = signIn("worker1", "WorkerPass123!");
+        SessionContext owner = signIn("owner1", "OwnerPass123!");
 
         UUID sareesId = createCategory(worker, "Sarees", null);
         UUID silkSareesId = createCategory(worker, "Silk Sarees", sareesId);
@@ -312,8 +306,8 @@ class StockReceivingAndBarcodeIntegrationTest {
                 .get()
                 .satisfies(state -> assertThat(state.getStockVersion()).isZero());
 
-        UUID vendorId = createVendor(worker, "Kanchipuram Looms");
-        JsonNode po = createPo(worker, vendorId, skuId, 12);
+        UUID vendorId = createVendor(owner, "Kanchipuram Looms");
+        JsonNode po = createPo(owner, vendorId, skuId, 12);
         UUID poId = UUID.fromString(po.get("poId").asText());
         UUID poLineId = UUID.fromString(po.get("lines").get(0).get("poLineId").asText());
 
@@ -421,7 +415,7 @@ class StockReceivingAndBarcodeIntegrationTest {
                 .andExpect(jsonPath("$.lines[0].internalBarcode").value(nullValue()));
 
         // Verify BE03 PO detail reflects closed order with 12 received and 0 open
-        mockMvc.perform(get("/api/v1/purchase-orders/{id}", poId).session(worker.session()))
+        mockMvc.perform(get("/api/v1/purchase-orders/{id}", poId).session(owner.session()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("CLOSED"))
                 .andExpect(jsonPath("$.totalOpenQuantity").value(0))

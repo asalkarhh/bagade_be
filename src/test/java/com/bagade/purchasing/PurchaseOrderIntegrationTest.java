@@ -253,13 +253,13 @@ class PurchaseOrderIntegrationTest {
     }
 
     @Test
-    @DisplayName("Worker creates a vendor and PO for 12 silk sarees; OPEN with 12 open, 0 received, 0 cancelled, and stock untouched")
-    void workerCreatesVendorAndOpenPurchaseOrderWithoutAffectingStock() throws Exception {
-        SessionContext worker = signIn("worker1", "WorkerPass123!");
+    @DisplayName("Owner creates a vendor and PO for 12 silk sarees; OPEN with 12 open, 0 received, 0 cancelled, and stock untouched")
+    void ownerCreatesVendorAndOpenPurchaseOrderWithoutAffectingStock() throws Exception {
+        SessionContext owner = signIn("owner1", "OwnerPass123!");
 
         MvcResult vendorRes = mockMvc.perform(post("/api/v1/vendors")
-                        .session(worker.session())
-                        .header("X-CSRF-Token", worker.csrfToken())
+                        .session(owner.session())
+                        .header("X-CSRF-Token", owner.csrfToken())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "name", "  Kanchipuram Silk Looms  ",
@@ -276,8 +276,8 @@ class PurchaseOrderIntegrationTest {
 
         // Create PO for 12 silk sarees with agreedUnitCost
         MvcResult poRes = mockMvc.perform(post("/api/v1/purchase-orders")
-                        .session(worker.session())
-                        .header("X-CSRF-Token", worker.csrfToken())
+                        .session(owner.session())
+                        .header("X-CSRF-Token", owner.csrfToken())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "vendorId", vendorId.toString(),
@@ -307,7 +307,7 @@ class PurchaseOrderIntegrationTest {
         String poId = objectMapper.readTree(poRes.getResponse().getContentAsString()).get("poId").asText();
 
         // Detail endpoint returns full PO header and lines
-        mockMvc.perform(get("/api/v1/purchase-orders/{id}", poId).session(worker.session()))
+        mockMvc.perform(get("/api/v1/purchase-orders/{id}", poId).session(owner.session()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.poId").value(poId))
                 .andExpect(jsonPath("$.vendorId").value(vendorId.toString()))
@@ -319,12 +319,12 @@ class PurchaseOrderIntegrationTest {
         // Creating a PO must not affect sellable stock
         mockMvc.perform(get("/api/v1/skus")
                         .param("q", "SAR-SLK-100")
-                        .session(worker.session()))
+                        .session(owner.session()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.items[0].sellableQuantity").value(0));
 
         // Unknown PO ID returns 404 RESOURCE_NOT_FOUND
-        mockMvc.perform(get("/api/v1/purchase-orders/{id}", UUID.randomUUID()).session(worker.session()))
+        mockMvc.perform(get("/api/v1/purchase-orders/{id}", UUID.randomUUID()).session(owner.session()))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("RESOURCE_NOT_FOUND"));
     }
@@ -447,17 +447,17 @@ class PurchaseOrderIntegrationTest {
     @Test
     @DisplayName("Invalid quantities, missing references, and inactive vendors or SKUs are rejected without saving partial data")
     void invalidOrderInputsAndInactiveReferencesRejectedAtomically() throws Exception {
-        SessionContext worker = signIn("worker1", "WorkerPass123!");
-        UUID activeVendorId = createVendorViaApi(worker, "Active Supplier", null);
+        SessionContext owner = signIn("owner1", "OwnerPass123!");
+        UUID activeVendorId = createVendorViaApi(owner, "Active Supplier", null);
 
-        Vendor inactiveVendor = vendorRepository.save(new Vendor("Inactive Supplier", null, workerUser.getId()));
+        Vendor inactiveVendor = vendorRepository.save(new Vendor("Inactive Supplier", null, ownerUser.getId()));
         inactiveVendor.setActive(false);
         vendorRepository.save(inactiveVendor);
 
         // 1. Ordered quantity <= 0 rejected
         mockMvc.perform(post("/api/v1/purchase-orders")
-                        .session(worker.session())
-                        .header("X-CSRF-Token", worker.csrfToken())
+                        .session(owner.session())
+                        .header("X-CSRF-Token", owner.csrfToken())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "vendorId", activeVendorId.toString(),
@@ -473,8 +473,8 @@ class PurchaseOrderIntegrationTest {
 
         // 2. Empty lines array rejected
         mockMvc.perform(post("/api/v1/purchase-orders")
-                        .session(worker.session())
-                        .header("X-CSRF-Token", worker.csrfToken())
+                        .session(owner.session())
+                        .header("X-CSRF-Token", owner.csrfToken())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "vendorId", activeVendorId.toString(),
@@ -486,8 +486,8 @@ class PurchaseOrderIntegrationTest {
 
         // 3. Invalid agreedUnitCost precision rejected
         mockMvc.perform(post("/api/v1/purchase-orders")
-                        .session(worker.session())
-                        .header("X-CSRF-Token", worker.csrfToken())
+                        .session(owner.session())
+                        .header("X-CSRF-Token", owner.csrfToken())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "vendorId", activeVendorId.toString(),
@@ -503,8 +503,8 @@ class PurchaseOrderIntegrationTest {
 
         // 4. Missing vendor returns 404
         mockMvc.perform(post("/api/v1/purchase-orders")
-                        .session(worker.session())
-                        .header("X-CSRF-Token", worker.csrfToken())
+                        .session(owner.session())
+                        .header("X-CSRF-Token", owner.csrfToken())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "vendorId", UUID.randomUUID().toString(),
@@ -519,8 +519,8 @@ class PurchaseOrderIntegrationTest {
 
         // 5. Inactive vendor rejected
         mockMvc.perform(post("/api/v1/purchase-orders")
-                        .session(worker.session())
-                        .header("X-CSRF-Token", worker.csrfToken())
+                        .session(owner.session())
+                        .header("X-CSRF-Token", owner.csrfToken())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "vendorId", inactiveVendor.getId().toString(),
@@ -536,8 +536,8 @@ class PurchaseOrderIntegrationTest {
 
         // 6. Valid line 1 + missing SKU on line 2 leaves no partial PO or line saved
         mockMvc.perform(post("/api/v1/purchase-orders")
-                        .session(worker.session())
-                        .header("X-CSRF-Token", worker.csrfToken())
+                        .session(owner.session())
+                        .header("X-CSRF-Token", owner.csrfToken())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "vendorId", activeVendorId.toString(),
@@ -555,8 +555,8 @@ class PurchaseOrderIntegrationTest {
 
         // 7. Deactivate cottonKurtiSku via API, then valid line 1 + inactive SKU line 2 -> rejected with 0 partial data
         mockMvc.perform(patch("/api/v1/skus/{id}", cottonKurtiSku.getId())
-                        .session(worker.session())
-                        .header("X-CSRF-Token", worker.csrfToken())
+                        .session(owner.session())
+                        .header("X-CSRF-Token", owner.csrfToken())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "expectedVersion", cottonKurtiSku.getVersion(),
@@ -565,8 +565,8 @@ class PurchaseOrderIntegrationTest {
                 .andExpect(status().isOk());
 
         mockMvc.perform(post("/api/v1/purchase-orders")
-                        .session(worker.session())
-                        .header("X-CSRF-Token", worker.csrfToken())
+                        .session(owner.session())
+                        .header("X-CSRF-Token", owner.csrfToken())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "vendorId", activeVendorId.toString(),
@@ -587,18 +587,18 @@ class PurchaseOrderIntegrationTest {
     @Test
     @DisplayName("Cancelling remainder preserves received units, bumps version even on line-only updates, sets status, and records audit")
     void cancelRemainderPreservesReceivedUnitsAndSetsCorrectStatusAndAudit() throws Exception {
-        SessionContext worker = signIn("worker1", "WorkerPass123!");
-        UUID vendorId = createVendorViaApi(worker, "Silk House", null);
+        SessionContext owner = signIn("owner1", "OwnerPass123!");
+        UUID vendorId = createVendorViaApi(owner, "Silk House", null);
 
         // PO 1: unreceived order -> full cancel transitions OPEN -> CANCELLED
-        JsonNode unreceivedPo = createPoViaApi(worker, vendorId, LocalDate.of(2026, 11, 25), List.of(
+        JsonNode unreceivedPo = createPoViaApi(owner, vendorId, LocalDate.of(2026, 11, 25), List.of(
                 Map.of("skuId", silkSareeSku.getId().toString(), "orderedQuantity", 8)
         ));
         UUID unreceivedPoId = UUID.fromString(unreceivedPo.get("poId").asText());
 
         mockMvc.perform(post("/api/v1/purchase-orders/{id}/cancel-remainder", unreceivedPoId)
-                        .session(worker.session())
-                        .header("X-CSRF-Token", worker.csrfToken())
+                        .session(owner.session())
+                        .header("X-CSRF-Token", owner.csrfToken())
                         .header("Idempotency-Key", "cancel-unreceived-1")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
@@ -618,11 +618,11 @@ class PurchaseOrderIntegrationTest {
         List<PurchaseOrderCancellation> audits = cancellationRepository.findByPurchaseOrderIdOrderByCancelledAtAsc(unreceivedPoId);
         assertThat(audits).hasSize(1);
         assertThat(audits.get(0).getReason()).isEqualTo("Vendor out of stock");
-        assertThat(audits.get(0).getCancelledBy()).isEqualTo(workerUser.getId());
+        assertThat(audits.get(0).getCancelledBy()).isEqualTo(ownerUser.getId());
         assertThat(audits.get(0).getCancelledAt()).isNotNull();
 
         // PO 2: 2 lines; simulate 6 received on line 1 (out of 10), 0 received on line 2 (out of 5)
-        JsonNode partialPo = createPoViaApi(worker, vendorId, LocalDate.of(2026, 11, 25), List.of(
+        JsonNode partialPo = createPoViaApi(owner, vendorId, LocalDate.of(2026, 11, 25), List.of(
                 Map.of("skuId", silkSareeSku.getId().toString(), "orderedQuantity", 10),
                 Map.of("skuId", cottonKurtiSku.getId().toString(), "orderedQuantity", 5)
         ));
@@ -635,8 +635,8 @@ class PurchaseOrderIntegrationTest {
 
         // Step A: Cancel ONLY line 2 -> PO status stays PARTIALLY_RECEIVED, and version MUST still increment
         mockMvc.perform(post("/api/v1/purchase-orders/{id}/cancel-remainder", partialPoId)
-                        .session(worker.session())
-                        .header("X-CSRF-Token", worker.csrfToken())
+                        .session(owner.session())
+                        .header("X-CSRF-Token", owner.csrfToken())
                         .header("Idempotency-Key", "cancel-line2-only")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
@@ -657,8 +657,8 @@ class PurchaseOrderIntegrationTest {
 
         // Step B: Cancel remaining open on the PO (poLineIds omitted) -> line 1 keeps received=6, cancelled=4, status -> CLOSED
         mockMvc.perform(post("/api/v1/purchase-orders/{id}/cancel-remainder", partialPoId)
-                        .session(worker.session())
-                        .header("X-CSRF-Token", worker.csrfToken())
+                        .session(owner.session())
+                        .header("X-CSRF-Token", owner.csrfToken())
                         .header("Idempotency-Key", "cancel-remaining-all")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
@@ -870,7 +870,7 @@ class PurchaseOrderIntegrationTest {
     }
 
     @Test
-    @DisplayName("Owner and worker can use all purchasing endpoints; unauthenticated and missing CSRF requests are rejected")
+    @DisplayName("Only OWNER can manage purchase orders and create vendors; WORKER gets 403 ACCESS_DENIED")
     void authAndCsrfEnforcementOnPurchasingEndpoints() throws Exception {
         // Unauthenticated requests -> 401 AUTH_REQUIRED
         mockMvc.perform(get("/api/v1/vendors"))
@@ -894,43 +894,41 @@ class PurchaseOrderIntegrationTest {
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("CSRF_ERROR"));
 
-        mockMvc.perform(post("/api/v1/purchase-orders")
-                        .session(worker.session())
-                        .header("X-CSRF-Token", "bad-token")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(Map.of(
-                                "vendorId", UUID.randomUUID().toString(),
-                                "orderDate", "2026-11-25",
-                                "lines", List.of(Map.of("skuId", silkSareeSku.getId().toString(), "orderedQuantity", 1))
-                        ))))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("CSRF_ERROR"));
-
-        mockMvc.perform(post("/api/v1/purchase-orders/{id}/cancel-remainder", UUID.randomUUID())
-                        .session(worker.session())
-                        .header("Idempotency-Key", "no-csrf")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(Map.of(
-                                "expectedVersion", 0,
-                                "reason", "No CSRF"
-                        ))))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("CSRF_ERROR"));
-
-        // Owner and Worker can both use vendor and purchase order endpoints
+        // Owner can create vendors and POs, and cancel remainders
         SessionContext owner = signIn("owner1", "OwnerPass123!");
         UUID vendorId = createVendorViaApi(owner, "Owner Vendor", null);
         JsonNode po = createPoViaApi(owner, vendorId, LocalDate.of(2026, 11, 25), List.of(
                 Map.of("skuId", silkSareeSku.getId().toString(), "orderedQuantity", 2)
         ));
 
+        // Worker can read vendors for Direct Stock Receipt, but is blocked from creating vendors or accessing POs
         mockMvc.perform(get("/api/v1/vendors").session(worker.session()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.total").value(1));
 
+        mockMvc.perform(post("/api/v1/vendors")
+                        .session(worker.session())
+                        .header("X-CSRF-Token", worker.csrfToken())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("name", "Worker Vendor"))))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+
         mockMvc.perform(get("/api/v1/purchase-orders").session(worker.session()))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.total").value(1));
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+
+        mockMvc.perform(post("/api/v1/purchase-orders")
+                        .session(worker.session())
+                        .header("X-CSRF-Token", worker.csrfToken())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "vendorId", vendorId.toString(),
+                                "orderDate", "2026-11-25",
+                                "lines", List.of(Map.of("skuId", silkSareeSku.getId().toString(), "orderedQuantity", 1))
+                        ))))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
 
         mockMvc.perform(post("/api/v1/purchase-orders/{id}/cancel-remainder", po.get("poId").asText())
                         .session(worker.session())
@@ -940,6 +938,18 @@ class PurchaseOrderIntegrationTest {
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "expectedVersion", 0,
                                 "reason", "Worker cancel"
+                        ))))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+
+        mockMvc.perform(post("/api/v1/purchase-orders/{id}/cancel-remainder", po.get("poId").asText())
+                        .session(owner.session())
+                        .header("X-CSRF-Token", owner.csrfToken())
+                        .header("Idempotency-Key", "owner-cancel-1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "expectedVersion", 0,
+                                "reason", "Owner cancel"
                         ))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("CANCELLED"));

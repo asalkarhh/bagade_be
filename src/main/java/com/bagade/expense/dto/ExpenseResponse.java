@@ -1,6 +1,7 @@
 package com.bagade.expense.dto;
 
 import com.bagade.billing.entity.PaymentMode;
+import com.bagade.expense.entity.ExpenseRelatedToType;
 
 import java.time.LocalDate;
 import java.util.UUID;
@@ -12,5 +13,9 @@ public record ExpenseResponse(
         String amount,
         PaymentMode paymentMode,
         String notes,
+        ExpenseRelatedToType relatedToType,
+        String relatedPartyName,
+        UUID employeeId,
+        UUID customerId,
         long version
 ) {}

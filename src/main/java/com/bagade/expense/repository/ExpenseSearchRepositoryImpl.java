@@ -1,6 +1,7 @@
 package com.bagade.expense.repository;
 
 import com.bagade.expense.entity.Expense;
+import com.bagade.expense.entity.ExpenseRelatedToType;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import jakarta.persistence.TypedQuery;
@@ -21,7 +22,12 @@ public class ExpenseSearchRepositoryImpl implements ExpenseSearchRepository {
     private EntityManager entityManager;
 
     @Override
-    public Page<Expense> searchExpenses(LocalDate from, LocalDate to, String normalizedCategory, Pageable pageable) {
+    public Page<Expense> searchExpenses(
+            LocalDate from,
+            LocalDate to,
+            String normalizedCategory,
+            ExpenseRelatedToType relatedToType,
+            Pageable pageable) {
         List<String> predicates = new ArrayList<>();
         if (from != null) {
             predicates.add("e.expenseDate >= :fromDate");
@@ -32,11 +38,14 @@ public class ExpenseSearchRepositoryImpl implements ExpenseSearchRepository {
         if (normalizedCategory != null) {
             predicates.add("LOWER(e.category) = :categoryLower");
         }
+        if (relatedToType != null) {
+            predicates.add("e.relatedToType = :relatedToType");
+        }
 
         String whereClause = predicates.isEmpty() ? "" : " WHERE " + String.join(" AND ", predicates);
 
         TypedQuery<Long> countQuery = entityManager.createQuery("SELECT COUNT(e.id) FROM Expense e" + whereClause, Long.class);
-        bind(countQuery, from, to, normalizedCategory);
+        bind(countQuery, from, to, normalizedCategory, relatedToType);
         long total = countQuery.getSingleResult();
 
         if (total == 0 || pageable.getOffset() >= total) {
@@ -47,14 +56,19 @@ public class ExpenseSearchRepositoryImpl implements ExpenseSearchRepository {
                 "SELECT e FROM Expense e" + whereClause + " ORDER BY e.expenseDate DESC, e.createdAt DESC, e.id DESC",
                 Expense.class
         );
-        bind(dataQuery, from, to, normalizedCategory);
+        bind(dataQuery, from, to, normalizedCategory, relatedToType);
         dataQuery.setFirstResult((int) pageable.getOffset());
         dataQuery.setMaxResults(pageable.getPageSize());
 
         return new PageImpl<>(dataQuery.getResultList(), pageable, total);
     }
 
-    private void bind(TypedQuery<?> query, LocalDate from, LocalDate to, String normalizedCategory) {
+    private void bind(
+            TypedQuery<?> query,
+            LocalDate from,
+            LocalDate to,
+            String normalizedCategory,
+            ExpenseRelatedToType relatedToType) {
         if (from != null) {
             query.setParameter("fromDate", from);
         }
@@ -63,6 +77,9 @@ public class ExpenseSearchRepositoryImpl implements ExpenseSearchRepository {
         }
         if (normalizedCategory != null) {
             query.setParameter("categoryLower", normalizedCategory.toLowerCase(Locale.ROOT));
+        }
+        if (relatedToType != null) {
+            query.setParameter("relatedToType", relatedToType);
         }
     }
 }

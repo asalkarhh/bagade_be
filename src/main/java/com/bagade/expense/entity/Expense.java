@@ -33,6 +33,19 @@ public class Expense {
     @Column(length = 500)
     private String notes;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "related_to_type", nullable = false, length = 20)
+    private ExpenseRelatedToType relatedToType = ExpenseRelatedToType.SHOP;
+
+    @Column(name = "related_party_name", length = 150)
+    private String relatedPartyName;
+
+    @Column(name = "employee_id")
+    private UUID employeeId;
+
+    @Column(name = "customer_id")
+    private UUID customerId;
+
     @Version
     @Column(nullable = false)
     private Long version;
@@ -55,6 +68,10 @@ public class Expense {
             BigDecimal amount,
             PaymentMode paymentMode,
             String notes,
+            ExpenseRelatedToType relatedToType,
+            String relatedPartyName,
+            UUID employeeId,
+            UUID customerId,
             Instant createdAt,
             UUID createdBy) {
         this.expenseDate = expenseDate;
@@ -62,9 +79,24 @@ public class Expense {
         this.amount = amount;
         this.paymentMode = paymentMode;
         this.notes = notes;
+        this.relatedToType = relatedToType != null ? relatedToType : ExpenseRelatedToType.SHOP;
+        this.relatedPartyName = relatedPartyName;
+        this.employeeId = employeeId;
+        this.customerId = customerId;
         this.createdAt = createdAt;
         this.updatedAt = createdAt;
         this.createdBy = createdBy;
+    }
+
+    public Expense(
+            LocalDate expenseDate,
+            String category,
+            BigDecimal amount,
+            PaymentMode paymentMode,
+            String notes,
+            Instant createdAt,
+            UUID createdBy) {
+        this(expenseDate, category, amount, paymentMode, notes, ExpenseRelatedToType.SHOP, null, null, null, createdAt, createdBy);
     }
 
     public void setExpenseDate(LocalDate expenseDate) {
@@ -85,6 +117,38 @@ public class Expense {
 
     public void setNotes(String notes) {
         this.notes = notes;
+    }
+
+    public ExpenseRelatedToType getRelatedToType() {
+        return relatedToType;
+    }
+
+    public void setRelatedToType(ExpenseRelatedToType relatedToType) {
+        this.relatedToType = relatedToType != null ? relatedToType : ExpenseRelatedToType.SHOP;
+    }
+
+    public String getRelatedPartyName() {
+        return relatedPartyName;
+    }
+
+    public void setRelatedPartyName(String relatedPartyName) {
+        this.relatedPartyName = relatedPartyName;
+    }
+
+    public UUID getEmployeeId() {
+        return employeeId;
+    }
+
+    public void setEmployeeId(UUID employeeId) {
+        this.employeeId = employeeId;
+    }
+
+    public UUID getCustomerId() {
+        return customerId;
+    }
+
+    public void setCustomerId(UUID customerId) {
+        this.customerId = customerId;
     }
 
     public void touchUpdatedAt(Instant updatedAt) {

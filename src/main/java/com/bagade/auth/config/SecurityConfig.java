@@ -76,8 +76,11 @@ public class SecurityConfig {
                                 "/api/v1/reports/**",
                                 "/api/v1/purchase-planning/**",
                                 "/api/v1/purchase-targets/**",
+                                "/api/v1/purchase-orders/**",
+                                "/api/v1/staff/**",
                                 "/api/v1/test/owner-only"
                         ).hasRole("OWNER")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/vendors/**").hasRole("OWNER")
                         .requestMatchers(
                                 "/api/v1/operations/**",
                                 "/api/v1/test/operational",
@@ -85,7 +88,6 @@ public class SecurityConfig {
                                 "/api/v1/products/**",
                                 "/api/v1/skus/**",
                                 "/api/v1/vendors/**",
-                                "/api/v1/purchase-orders/**",
                                 "/api/v1/stock-receipts/**",
                                 "/api/v1/inventory/**",
                                 "/api/v1/barcodes/**",

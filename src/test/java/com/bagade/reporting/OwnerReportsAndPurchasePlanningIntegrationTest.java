@@ -546,11 +546,14 @@ class OwnerReportsAndPurchasePlanningIntegrationTest {
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
 
+        mockMvc.perform(get("/api/v1/purchase-orders").session(worker.session()))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+
         // WORKER still retains operational access
         mockMvc.perform(get("/api/v1/skus").session(worker.session())).andExpect(status().isOk());
         mockMvc.perform(get("/api/v1/expenses").session(worker.session())).andExpect(status().isOk());
         mockMvc.perform(get("/api/v1/bills").session(worker.session())).andExpect(status().isOk());
-        mockMvc.perform(get("/api/v1/purchase-orders").session(worker.session())).andExpect(status().isOk());
         mockMvc.perform(post("/api/v1/stock-counts")
                         .session(worker.session())
                         .header("X-CSRF-Token", worker.csrfToken())

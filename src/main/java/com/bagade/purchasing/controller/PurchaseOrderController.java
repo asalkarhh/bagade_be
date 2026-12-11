@@ -21,7 +21,7 @@ import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/v1/purchase-orders")
-@PreAuthorize("hasAnyRole('OWNER', 'WORKER')")
+@PreAuthorize("hasRole('OWNER')")
 public class PurchaseOrderController {
 
     private final PurchaseOrderService purchaseOrderService;

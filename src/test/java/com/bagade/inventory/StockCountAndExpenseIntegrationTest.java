@@ -283,15 +283,9 @@ class StockCountAndExpenseIntegrationTest {
         return UUID.fromString(objectMapper.readTree(res.getResponse().getContentAsString()).get("skuId").asText());
     }
 
-    private UUID createVendor(SessionContext ctx, String name) throws Exception {
-        MvcResult res = mockMvc.perform(post("/api/v1/vendors")
-                        .session(ctx.session())
-                        .header("X-CSRF-Token", ctx.csrfToken())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(Map.of("name", name))))
-                .andExpect(status().isCreated())
-                .andReturn();
-        return UUID.fromString(objectMapper.readTree(res.getResponse().getContentAsString()).get("vendorId").asText());
+    private UUID createVendor(SessionContext ctx, String name) {
+        UUID ownerId = userAccountRepository.findByUsername("owner1").orElseThrow().getId();
+        return vendorRepository.save(new com.bagade.purchasing.entity.Vendor(name, null, ownerId)).getId();
     }
 
     private UUID receiveStock(
@@ -1038,5 +1032,46 @@ class StockCountAndExpenseIntegrationTest {
 
         mockMvc.perform(get("/api/v1/expenses").session(owner.session()))
                 .andExpect(status().isOk());
+
+        // Daily tea/snacks expenses for Staff and Customer with daily summary
+        mockMvc.perform(post("/api/v1/expenses")
+                        .session(worker.session())
+                        .header("X-CSRF-Token", worker.csrfToken())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "expenseDate", LocalDate.of(2026, 12, 11).toString(),
+                                "category", "Staff Tea & Snacks",
+                                "amount", "80.00",
+                                "paymentMode", "CASH",
+                                "relatedToType", "STAFF",
+                                "relatedPartyName", "Ramesh"
+                        ))))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.relatedToType").value("STAFF"))
+                .andExpect(jsonPath("$.relatedPartyName").value("Ramesh"));
+
+        mockMvc.perform(post("/api/v1/expenses")
+                        .session(worker.session())
+                        .header("X-CSRF-Token", worker.csrfToken())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "expenseDate", LocalDate.of(2026, 12, 11).toString(),
+                                "category", "Customer Tea & Refreshments",
+                                "amount", "60.00",
+                                "paymentMode", "UPI",
+                                "relatedToType", "CUSTOMER",
+                                "relatedPartyName", "Walk-in Wedding Party"
+                        ))))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.relatedToType").value("CUSTOMER"));
+
+        mockMvc.perform(get("/api/v1/expenses/summary")
+                        .param("date", "2026-12-11")
+                        .session(worker.session()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalAmount").value("140.00"))
+                .andExpect(jsonPath("$.staffAmount").value("80.00"))
+                .andExpect(jsonPath("$.customerAmount").value("60.00"))
+                .andExpect(jsonPath("$.entryCount").value(2));
     }
 }

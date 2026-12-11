@@ -14,7 +14,6 @@ import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/api/v1/vendors")
-@PreAuthorize("hasAnyRole('OWNER', 'WORKER')")
 public class VendorController {
 
     private final VendorService vendorService;
@@ -24,6 +23,7 @@ public class VendorController {
     }
 
     @GetMapping
+    @PreAuthorize("hasAnyRole('OWNER', 'WORKER')")
     public ResponseEntity<PagedResponse<VendorResponse>> listVendors(
             @RequestParam(required = false) String q,
             @RequestParam(required = false) Boolean active,
@@ -33,6 +33,7 @@ public class VendorController {
     }
 
     @PostMapping
+    @PreAuthorize("hasRole('OWNER')")
     public ResponseEntity<VendorResponse> createVendor(
             @Valid @RequestBody CreateVendorRequest request,
             @AuthenticationPrincipal AppUserPrincipal principal) {

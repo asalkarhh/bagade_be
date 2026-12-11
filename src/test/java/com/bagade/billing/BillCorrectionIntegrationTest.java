@@ -275,15 +275,9 @@ class BillCorrectionIntegrationTest {
         return UUID.fromString(objectMapper.readTree(res.getResponse().getContentAsString()).get("skuId").asText());
     }
 
-    private UUID createVendor(SessionContext ctx, String name) throws Exception {
-        MvcResult res = mockMvc.perform(post("/api/v1/vendors")
-                        .session(ctx.session())
-                        .header("X-CSRF-Token", ctx.csrfToken())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(Map.of("name", name))))
-                .andExpect(status().isCreated())
-                .andReturn();
-        return UUID.fromString(objectMapper.readTree(res.getResponse().getContentAsString()).get("vendorId").asText());
+    private UUID createVendor(SessionContext ctx, String name) {
+        UUID ownerId = userAccountRepository.findByUsername("owner1").orElseThrow().getId();
+        return vendorRepository.save(new com.bagade.purchasing.entity.Vendor(name, null, ownerId)).getId();
     }
 
     private UUID receiveStock(
