@@ -1073,5 +1073,20 @@ class StockCountAndExpenseIntegrationTest {
                 .andExpect(jsonPath("$.staffAmount").value("80.00"))
                 .andExpect(jsonPath("$.customerAmount").value("60.00"))
                 .andExpect(jsonPath("$.entryCount").value(2));
+
+        // OWNER sees who created each expense and can filter by createdBy; WORKER does not receive creator details
+        UUID workerId = userAccountRepository.findByUsername("worker1").orElseThrow().getId();
+        mockMvc.perform(get("/api/v1/expenses")
+                        .param("createdBy", workerId.toString())
+                        .session(owner.session()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(2))
+                .andExpect(jsonPath("$.items[0].createdByName").value("Counter Staff"))
+                .andExpect(jsonPath("$.items[0].createdByUsername").value("worker1"))
+                .andExpect(jsonPath("$.items[0].createdByRole").value("WORKER"));
+
+        mockMvc.perform(get("/api/v1/expenses").session(worker.session()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].createdByName").doesNotExist());
     }
 }

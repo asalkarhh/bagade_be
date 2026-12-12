@@ -6,6 +6,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 
 import java.time.LocalDate;
+import java.util.UUID;
 
 public interface ExpenseSearchRepository {
 
@@ -14,6 +15,7 @@ public interface ExpenseSearchRepository {
             LocalDate to,
             String normalizedCategory,
             ExpenseRelatedToType relatedToType,
+            UUID createdBy,
             Pageable pageable
     );
 }

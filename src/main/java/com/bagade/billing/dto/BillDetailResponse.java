@@ -23,6 +23,7 @@ public record BillDetailResponse(
         String total,
         String paid,
         String balanceDue,
+        boolean exchangeAllowed,
         List<BillLineDetailResponse> lines,
         List<PaymentEntryResponse> payments,
         List<BillRevisionRefResponse> revisions,

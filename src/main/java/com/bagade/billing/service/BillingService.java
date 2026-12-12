@@ -370,7 +370,8 @@ public class BillingService {
                 discountTotal,
                 total,
                 paid,
-                balanceDue
+                balanceDue,
+                request.isExchangeAllowed()
         ));
 
         BillRevision revision = new BillRevision(
@@ -456,6 +457,7 @@ public class BillingService {
                 CatalogValues.formatPrice(bill.getTotal()),
                 CatalogValues.formatPrice(bill.getPaid()),
                 CatalogValues.formatPrice(bill.getBalanceDue()),
+                bill.isExchangeAllowed(),
                 allocationResponses
         );
 
@@ -505,7 +507,8 @@ public class BillingService {
                 row.status(),
                 CatalogValues.formatPrice(row.total()),
                 CatalogValues.formatPrice(row.paid()),
-                CatalogValues.formatPrice(row.balanceDue())
+                CatalogValues.formatPrice(row.balanceDue()),
+                row.exchangeAllowed()
         ));
 
         return PagedResponse.from(mapped);
@@ -637,6 +640,7 @@ public class BillingService {
                 CatalogValues.formatPrice(bill.getTotal()),
                 CatalogValues.formatPrice(bill.getPaid()),
                 CatalogValues.formatPrice(bill.getBalanceDue()),
+                bill.isExchangeAllowed(),
                 lineDetails,
                 payments,
                 revisions,
@@ -808,6 +812,7 @@ public class BillingService {
         Map<String, Object> canonical = new LinkedHashMap<>();
         canonical.put("expectedTotal", request.expectedTotal() != null ? request.expectedTotal().trim() : null);
         canonical.put("customerId", request.customerId() != null ? request.customerId().toString() : null);
+        canonical.put("exchangeAllowed", request.isExchangeAllowed());
         canonical.put("lines", stockHelper.canonicalizeBillLines(request.lines()));
 
         List<Map<String, Object>> payList = new ArrayList<>(paymentRequests.size());

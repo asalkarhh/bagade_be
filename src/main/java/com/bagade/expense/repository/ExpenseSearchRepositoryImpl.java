@@ -14,6 +14,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.UUID;
 
 @Repository
 public class ExpenseSearchRepositoryImpl implements ExpenseSearchRepository {
@@ -27,6 +28,7 @@ public class ExpenseSearchRepositoryImpl implements ExpenseSearchRepository {
             LocalDate to,
             String normalizedCategory,
             ExpenseRelatedToType relatedToType,
+            UUID createdBy,
             Pageable pageable) {
         List<String> predicates = new ArrayList<>();
         if (from != null) {
@@ -41,11 +43,14 @@ public class ExpenseSearchRepositoryImpl implements ExpenseSearchRepository {
         if (relatedToType != null) {
             predicates.add("e.relatedToType = :relatedToType");
         }
+        if (createdBy != null) {
+            predicates.add("e.createdBy = :createdBy");
+        }
 
         String whereClause = predicates.isEmpty() ? "" : " WHERE " + String.join(" AND ", predicates);
 
         TypedQuery<Long> countQuery = entityManager.createQuery("SELECT COUNT(e.id) FROM Expense e" + whereClause, Long.class);
-        bind(countQuery, from, to, normalizedCategory, relatedToType);
+        bind(countQuery, from, to, normalizedCategory, relatedToType, createdBy);
         long total = countQuery.getSingleResult();
 
         if (total == 0 || pageable.getOffset() >= total) {
@@ -56,7 +61,7 @@ public class ExpenseSearchRepositoryImpl implements ExpenseSearchRepository {
                 "SELECT e FROM Expense e" + whereClause + " ORDER BY e.expenseDate DESC, e.createdAt DESC, e.id DESC",
                 Expense.class
         );
-        bind(dataQuery, from, to, normalizedCategory, relatedToType);
+        bind(dataQuery, from, to, normalizedCategory, relatedToType, createdBy);
         dataQuery.setFirstResult((int) pageable.getOffset());
         dataQuery.setMaxResults(pageable.getPageSize());
 
@@ -68,7 +73,8 @@ public class ExpenseSearchRepositoryImpl implements ExpenseSearchRepository {
             LocalDate from,
             LocalDate to,
             String normalizedCategory,
-            ExpenseRelatedToType relatedToType) {
+            ExpenseRelatedToType relatedToType,
+            UUID createdBy) {
         if (from != null) {
             query.setParameter("fromDate", from);
         }
@@ -80,6 +86,9 @@ public class ExpenseSearchRepositoryImpl implements ExpenseSearchRepository {
         }
         if (relatedToType != null) {
             query.setParameter("relatedToType", relatedToType);
+        }
+        if (createdBy != null) {
+            query.setParameter("createdBy", createdBy);
         }
     }
 }

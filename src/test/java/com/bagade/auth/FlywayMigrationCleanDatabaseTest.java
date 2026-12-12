@@ -34,7 +34,7 @@ class FlywayMigrationCleanDatabaseTest {
         var migrateResult = flyway.migrate();
 
         assertThat(migrateResult.success).isTrue();
-        assertThat(migrateResult.migrationsExecuted).isEqualTo(10);
+        assertThat(migrateResult.migrationsExecuted).isEqualTo(11);
 
         List<String> tables = jdbcTemplate.queryForList(
                 "SELECT table_name FROM information_schema.tables " +
@@ -164,10 +164,10 @@ class FlywayMigrationCleanDatabaseTest {
                 poId, skuId
         );
 
-        // Upgrade to latest (V10)
+        // Upgrade to latest (V11)
         var upgradeResult = flyway.migrate();
         assertThat(upgradeResult.success).isTrue();
-        assertThat(upgradeResult.migrationsExecuted).isEqualTo(7);
+        assertThat(upgradeResult.migrationsExecuted).isEqualTo(8);
 
         // Verify BE03 data preserved and sku_stock_state backfilled
         assertThat(jdbcTemplate.queryForObject(
@@ -244,10 +244,10 @@ class FlywayMigrationCleanDatabaseTest {
                 movementId, batchId, receiptLineId, userId
         );
 
-        // Upgrade to latest (V10)
+        // Upgrade to latest (V11)
         var upgradeResult = flyway.migrate();
         assertThat(upgradeResult.success).isTrue();
-        assertThat(upgradeResult.migrationsExecuted).isEqualTo(6);
+        assertThat(upgradeResult.migrationsExecuted).isEqualTo(7);
 
         // Verify BE04 balances and movements preserved and BE05/BE06 schema created
         assertThat(jdbcTemplate.queryForObject(
@@ -361,10 +361,10 @@ class FlywayMigrationCleanDatabaseTest {
                 movementId, batchId, allocId, userId
         );
 
-        // Upgrade to latest (V10)
+        // Upgrade to latest (V11)
         var upgradeResult = flyway.migrate();
         assertThat(upgradeResult.success).isTrue();
-        assertThat(upgradeResult.migrationsExecuted).isEqualTo(5);
+        assertThat(upgradeResult.migrationsExecuted).isEqualTo(6);
 
         // Verify BE06 backfill on existing BE05 records
         assertThat(jdbcTemplate.queryForObject(
@@ -443,10 +443,10 @@ class FlywayMigrationCleanDatabaseTest {
         );
         jdbcTemplate.update("INSERT INTO batch_balance (batch_id, stock_condition, quantity) VALUES (?, 'SELLABLE', 4)", batchId);
 
-        // Upgrade to latest (V10)
+        // Upgrade to latest (V11)
         var upgradeResult = flyway.migrate();
         assertThat(upgradeResult.success).isTrue();
-        assertThat(upgradeResult.migrationsExecuted).isEqualTo(4);
+        assertThat(upgradeResult.migrationsExecuted).isEqualTo(5);
 
         assertThat(jdbcTemplate.queryForObject(
                 "SELECT batch_source FROM stock_batch WHERE id = ?", String.class, batchId
@@ -507,10 +507,10 @@ class FlywayMigrationCleanDatabaseTest {
                 expenseId, userId
         );
 
-        // Upgrade to V10
+        // Upgrade to V11
         var upgradeResult = flyway.migrate();
         assertThat(upgradeResult.success).isTrue();
-        assertThat(upgradeResult.migrationsExecuted).isEqualTo(3);
+        assertThat(upgradeResult.migrationsExecuted).isEqualTo(4);
 
         assertThat(jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'purchase_target'",

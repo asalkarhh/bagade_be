@@ -1,0 +1,2 @@
+ALTER TABLE bill
+    ADD COLUMN exchange_allowed BOOLEAN NOT NULL DEFAULT FALSE;

@@ -332,6 +332,16 @@ class BillCorrectionIntegrationTest {
             String expectedTotal,
             UUID customerId,
             List<Map<String, Object>> payments) throws Exception {
+        return postBill(ctx, lines, expectedTotal, customerId, payments, false);
+    }
+
+    private JsonNode postBill(
+            SessionContext ctx,
+            List<Map<String, Object>> lines,
+            String expectedTotal,
+            UUID customerId,
+            List<Map<String, Object>> payments,
+            boolean exchangeAllowed) throws Exception {
         var payload = new LinkedHashMap<String, Object>();
         payload.put("lines", lines);
         payload.put("expectedTotal", expectedTotal);
@@ -339,6 +349,7 @@ class BillCorrectionIntegrationTest {
             payload.put("customerId", customerId.toString());
         }
         payload.put("payments", payments);
+        payload.put("exchangeAllowed", exchangeAllowed);
 
         MvcResult res = mockMvc.perform(post("/api/v1/bills")
                         .session(ctx.session())
@@ -708,16 +719,71 @@ class BillCorrectionIntegrationTest {
         UUID batch32 = receiveStock(worker, vendorId, sku32, 3, "300.00", null);
         UUID batch34 = receiveStock(worker, vendorId, sku34, 1, "380.00", null);
 
-        JsonNode issued = postBill(
+        // Bills issued with default exchangeAllowed=false reject exchanges
+        JsonNode blockedExchangeBill = postBill(
                 worker,
                 List.of(Map.of("skuId", sku32.toString(), "quantity", 1)),
                 "500.00",
                 null,
                 List.of(Map.of("mode", "CASH", "amount", "500.00"))
         );
+        UUID blockedBillId = UUID.fromString(blockedExchangeBill.get("billId").asText());
+        String blockedLineId = getBillDetail(worker, blockedBillId).get("lines").get(0).get("logicalLineId").asText();
+        assertThat(blockedExchangeBill.get("exchangeAllowed").asBoolean()).isFalse();
+
+        mockMvc.perform(post("/api/v1/bills/{id}/exchanges", blockedBillId)
+                        .session(worker.session())
+                        .header("X-CSRF-Token", worker.csrfToken())
+                        .header("Idempotency-Key", "exch-not-allowed")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "expectedVersion", 0,
+                                "reason", "Not approved for exchange",
+                                "returnedLines", List.of(Map.of(
+                                        "lineId", blockedLineId,
+                                        "quantity", 1,
+                                        "disposition", "SELLABLE"
+                                )),
+                                "replacementLines", List.of(Map.of(
+                                        "skuId", sku34.toString(),
+                                        "quantity", 1
+                                )),
+                                "settlement", List.of(Map.of("direction", "PAYMENT", "mode", "CASH", "amount", "150.00"))
+                        ))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+
+        // Returns are also disabled for all bills
+        mockMvc.perform(post("/api/v1/bills/{id}/returns", blockedBillId)
+                        .session(worker.session())
+                        .header("X-CSRF-Token", worker.csrfToken())
+                        .header("Idempotency-Key", "ret-disabled")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "expectedVersion", 0,
+                                "reason", "Return disabled",
+                                "returnedLines", List.of(Map.of(
+                                        "lineId", blockedLineId,
+                                        "quantity", 1,
+                                        "disposition", "SELLABLE"
+                                ))
+                        ))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+
+        // Bill issued with exchangeAllowed=true permits exchange
+        JsonNode issued = postBill(
+                worker,
+                List.of(Map.of("skuId", sku32.toString(), "quantity", 1)),
+                "500.00",
+                null,
+                List.of(Map.of("mode", "CASH", "amount", "500.00")),
+                true
+        );
         UUID billId = UUID.fromString(issued.get("billId").asText());
+        assertThat(issued.get("exchangeAllowed").asBoolean()).isTrue();
         String logicalLine32 = getBillDetail(worker, billId).get("lines").get(0).get("logicalLineId").asText();
-        assertThat(batchBalanceRepository.sumSellableByBatchId(batch32)).isEqualTo(2L);
+        assertThat(batchBalanceRepository.sumSellableByBatchId(batch32)).isEqualTo(1L);
 
         // Request 2 units of size 34 when only 1 exists -> 409 INSUFFICIENT_STOCK and full rollback
         mockMvc.perform(post("/api/v1/bills/{id}/exchanges", billId)
@@ -743,7 +809,7 @@ class BillCorrectionIntegrationTest {
                 .andExpect(jsonPath("$.code").value("INSUFFICIENT_STOCK"));
 
         // Verify zero side effects from failed exchange
-        assertThat(batchBalanceRepository.sumSellableByBatchId(batch32)).isEqualTo(2L);
+        assertThat(batchBalanceRepository.sumSellableByBatchId(batch32)).isEqualTo(1L);
         assertThat(batchBalanceRepository.sumSellableByBatchId(batch34)).isEqualTo(1L);
         assertThat(saleAllocationReversalRepository.findByBillIdOrderByReversedAtAsc(billId)).isEmpty();
         assertThat(paymentEntryRepository.findByBillIdOrderByPostedAtAscIdAsc(billId)).hasSize(1);

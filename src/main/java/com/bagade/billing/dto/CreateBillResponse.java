@@ -19,5 +19,6 @@ public record CreateBillResponse(
         String total,
         String paid,
         String balanceDue,
+        boolean exchangeAllowed,
         List<BillAllocationResponse> allocations
 ) {}

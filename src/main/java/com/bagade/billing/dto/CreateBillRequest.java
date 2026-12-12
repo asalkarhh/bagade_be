@@ -18,5 +18,19 @@ public record CreateBillRequest(
         UUID customerId,
 
         @Valid
-        List<BillPaymentRequest> payments
-) {}
+        List<BillPaymentRequest> payments,
+
+        Boolean exchangeAllowed
+) {
+    public CreateBillRequest(
+            List<BillLineRequest> lines,
+            String expectedTotal,
+            UUID customerId,
+            List<BillPaymentRequest> payments) {
+        this(lines, expectedTotal, customerId, payments, Boolean.FALSE);
+    }
+
+    public boolean isExchangeAllowed() {
+        return Boolean.TRUE.equals(exchangeAllowed);
+    }
+}

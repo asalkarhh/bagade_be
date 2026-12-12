@@ -13,5 +13,6 @@ public record BillListRow(
         BillStatus status,
         BigDecimal total,
         BigDecimal paid,
-        BigDecimal balanceDue
+        BigDecimal balanceDue,
+        boolean exchangeAllowed
 ) {}

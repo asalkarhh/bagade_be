@@ -58,6 +58,9 @@ public class Bill {
     @Column(name = "balance_due", nullable = false, precision = 12, scale = 2)
     private BigDecimal balanceDue;
 
+    @Column(name = "exchange_allowed", nullable = false)
+    private boolean exchangeAllowed;
+
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
@@ -75,6 +78,21 @@ public class Bill {
             BigDecimal total,
             BigDecimal paid,
             BigDecimal balanceDue) {
+        this(billNumber, customer, issueDate, issuedAt, issuedBy, subtotal, discountTotal, total, paid, balanceDue, false);
+    }
+
+    public Bill(
+            String billNumber,
+            Customer customer,
+            LocalDate issueDate,
+            Instant issuedAt,
+            UUID issuedBy,
+            BigDecimal subtotal,
+            BigDecimal discountTotal,
+            BigDecimal total,
+            BigDecimal paid,
+            BigDecimal balanceDue,
+            boolean exchangeAllowed) {
         this.billNumber = billNumber;
         this.customer = customer;
         this.issueDate = issueDate;
@@ -87,6 +105,7 @@ public class Bill {
         this.total = total;
         this.paid = paid;
         this.balanceDue = balanceDue;
+        this.exchangeAllowed = exchangeAllowed;
         this.updatedAt = issuedAt;
     }
 
@@ -175,6 +194,14 @@ public class Bill {
 
     public BigDecimal getBalanceDue() {
         return balanceDue;
+    }
+
+    public boolean isExchangeAllowed() {
+        return exchangeAllowed;
+    }
+
+    public void setExchangeAllowed(boolean exchangeAllowed) {
+        this.exchangeAllowed = exchangeAllowed;
     }
 
     @Override

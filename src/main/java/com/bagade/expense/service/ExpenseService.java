@@ -1,5 +1,7 @@
 package com.bagade.expense.service;
 
+import com.bagade.auth.entity.UserAccount;
+import com.bagade.auth.repository.UserAccountRepository;
 import com.bagade.billing.entity.Customer;
 import com.bagade.billing.repository.CustomerRepository;
 import com.bagade.catalog.util.CatalogValues;
@@ -32,8 +34,11 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @Service
 public class ExpenseService {
@@ -41,6 +46,7 @@ public class ExpenseService {
     private final ExpenseRepository expenseRepository;
     private final EmployeeRepository employeeRepository;
     private final CustomerRepository customerRepository;
+    private final UserAccountRepository userAccountRepository;
     private final ZoneId shopZone;
 
     @PersistenceContext
@@ -50,10 +56,12 @@ public class ExpenseService {
             ExpenseRepository expenseRepository,
             EmployeeRepository employeeRepository,
             CustomerRepository customerRepository,
+            UserAccountRepository userAccountRepository,
             @Value("${app.shop.timezone:Asia/Kolkata}") String shopTimezone) {
         this.expenseRepository = expenseRepository;
         this.employeeRepository = employeeRepository;
         this.customerRepository = customerRepository;
+        this.userAccountRepository = userAccountRepository;
         this.shopZone = ZoneId.of(shopTimezone);
     }
 
@@ -63,6 +71,8 @@ public class ExpenseService {
             LocalDate to,
             String category,
             ExpenseRelatedToType relatedToType,
+            UUID createdBy,
+            boolean includeCreatorDetails,
             int page,
             int size) {
         if (from != null && to != null && from.isAfter(to)) {
@@ -77,8 +87,29 @@ public class ExpenseService {
 
         Pageable pageable = PaginationHelper.createPageable(page, size, Sort.unsorted());
         String normalizedCategory = CatalogValues.normalizeOptionalText(category);
-        Page<Expense> result = expenseRepository.searchExpenses(from, to, normalizedCategory, relatedToType, pageable);
-        return PagedResponse.from(result.map(this::toResponse));
+        UUID effectiveCreatedBy = includeCreatorDetails ? createdBy : null;
+        Page<Expense> result = expenseRepository.searchExpenses(
+                from, to, normalizedCategory, relatedToType, effectiveCreatedBy, pageable
+        );
+
+        Map<UUID, UserAccount> creatorsById = Map.of();
+        if (includeCreatorDetails && !result.isEmpty()) {
+            List<UUID> creatorIds = result.getContent().stream()
+                    .map(Expense::getCreatedBy)
+                    .filter(Objects::nonNull)
+                    .distinct()
+                    .toList();
+            if (!creatorIds.isEmpty()) {
+                creatorsById = userAccountRepository.findAllById(creatorIds).stream()
+                        .collect(Collectors.toMap(UserAccount::getId, Function.identity()));
+            }
+        }
+
+        final Map<UUID, UserAccount> creatorLookup = creatorsById;
+        return PagedResponse.from(result.map(expense -> toResponse(
+                expense,
+                includeCreatorDetails ? creatorLookup.get(expense.getCreatedBy()) : null
+        )));
     }
 
     @Transactional(readOnly = true)
@@ -101,7 +132,10 @@ public class ExpenseService {
     }
 
     @Transactional
-    public ExpenseResponse createExpense(CreateExpenseRequest request, UUID actorUserId) {
+    public ExpenseResponse createExpense(
+            CreateExpenseRequest request,
+            UUID actorUserId,
+            boolean includeCreatorDetails) {
         String category = CatalogValues.normalizeRequiredText(request.category());
         BigDecimal amount = parsePositiveAmount(request.amount());
         String notes = CatalogValues.normalizeOptionalText(request.notes());
@@ -129,11 +163,17 @@ public class ExpenseService {
                 Instant.now(),
                 actorUserId
         ));
-        return toResponse(expense);
+        UserAccount creator = includeCreatorDetails
+                ? userAccountRepository.findById(expense.getCreatedBy()).orElse(null)
+                : null;
+        return toResponse(expense, creator);
     }
 
     @Transactional
-    public ExpenseResponse updateExpense(UUID expenseId, UpdateExpenseRequest request) {
+    public ExpenseResponse updateExpense(
+            UUID expenseId,
+            UpdateExpenseRequest request,
+            boolean includeCreatorDetails) {
         if (request.expenseDate() == null
                 && request.category() == null
                 && request.amount() == null
@@ -209,7 +249,10 @@ public class ExpenseService {
         expense.touchUpdatedAt(Instant.now());
         entityManager.flush();
 
-        return toResponse(expense);
+        UserAccount creator = includeCreatorDetails
+                ? userAccountRepository.findById(expense.getCreatedBy()).orElse(null)
+                : null;
+        return toResponse(expense, creator);
     }
 
     private record ResolvedRelation(String relatedPartyName, UUID employeeId, UUID customerId) {}
@@ -258,7 +301,7 @@ public class ExpenseService {
         return amount;
     }
 
-    private ExpenseResponse toResponse(Expense expense) {
+    private ExpenseResponse toResponse(Expense expense, UserAccount creator) {
         return new ExpenseResponse(
                 expense.getId(),
                 expense.getExpenseDate(),
@@ -270,6 +313,9 @@ public class ExpenseService {
                 expense.getRelatedPartyName(),
                 expense.getEmployeeId(),
                 expense.getCustomerId(),
+                creator != null ? creator.getDisplayName() : null,
+                creator != null ? creator.getUsername() : null,
+                creator != null ? creator.getRole() : null,
                 expense.getVersion()
         );
     }

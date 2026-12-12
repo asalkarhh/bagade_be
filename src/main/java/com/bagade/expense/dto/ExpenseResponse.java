@@ -1,5 +1,6 @@
 package com.bagade.expense.dto;
 
+import com.bagade.auth.entity.UserRole;
 import com.bagade.billing.entity.PaymentMode;
 import com.bagade.expense.entity.ExpenseRelatedToType;
 
@@ -17,5 +18,8 @@ public record ExpenseResponse(
         String relatedPartyName,
         UUID employeeId,
         UUID customerId,
+        String createdByName,
+        String createdByUsername,
+        UserRole createdByRole,
         long version
 ) {}

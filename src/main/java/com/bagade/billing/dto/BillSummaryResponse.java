@@ -12,5 +12,6 @@ public record BillSummaryResponse(
         BillStatus status,
         String total,
         String paid,
-        String balanceDue
+        String balanceDue,
+        boolean exchangeAllowed
 ) {}

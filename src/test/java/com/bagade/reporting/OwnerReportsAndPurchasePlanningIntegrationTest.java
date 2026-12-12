@@ -366,6 +366,16 @@ class OwnerReportsAndPurchasePlanningIntegrationTest {
             String expectedTotal,
             UUID customerId,
             List<Map<String, Object>> payments) throws Exception {
+        return postBill(ctx, lines, expectedTotal, customerId, payments, false);
+    }
+
+    private JsonNode postBill(
+            SessionContext ctx,
+            List<Map<String, Object>> lines,
+            String expectedTotal,
+            UUID customerId,
+            List<Map<String, Object>> payments,
+            boolean exchangeAllowed) throws Exception {
         var payload = new LinkedHashMap<String, Object>();
         payload.put("lines", lines);
         payload.put("expectedTotal", expectedTotal);
@@ -373,6 +383,7 @@ class OwnerReportsAndPurchasePlanningIntegrationTest {
             payload.put("customerId", customerId.toString());
         }
         payload.put("payments", payments);
+        payload.put("exchangeAllowed", exchangeAllowed);
 
         MvcResult res = mockMvc.perform(post("/api/v1/bills")
                         .session(ctx.session())
@@ -677,7 +688,8 @@ class OwnerReportsAndPurchasePlanningIntegrationTest {
                 List.of(Map.of("skuId", vest32Sku.toString(), "quantity", 2)),
                 "1000.00",
                 rajuId,
-                List.of(Map.of("mode", "CASH", "amount", "1000.00"))
+                List.of(Map.of("mode", "CASH", "amount", "1000.00")),
+                true
         );
         UUID bill2Id = UUID.fromString(bill2Res.get("billId").asText());
         String bill2LineId = getLogicalLineId(worker, bill2Id, 0);

@@ -563,6 +563,16 @@ public class BillCorrectionService {
             String rawIdempotencyKey,
             UUID actorUserId) {
 
+        throw new RequestValidationException("bill", "Item returns are not allowed for bills");
+    }
+
+    @Transactional
+    public ReturnBillResponse processDisabledReturnItems(
+            UUID billId,
+            ReturnBillRequest request,
+            String rawIdempotencyKey,
+            UUID actorUserId) {
+
         String idempotencyKey = idempotencyService.validateKey(rawIdempotencyKey);
         String reason = CatalogValues.normalizeRequiredText(request.reason());
         List<SettlementEntryRequest> settlementRequests = request.settlement() != null ? request.settlement() : List.of();
@@ -745,6 +755,9 @@ public class BillCorrectionService {
         }
 
         ensureModifiableAndVersion(bill, request.expectedVersion());
+        if (!bill.isExchangeAllowed()) {
+            throw new RequestValidationException("exchangeAllowed", "Exchange is not allowed for this bill");
+        }
 
         BillRevision prevRevision = billRevisionRepository
                 .findByBillIdAndRevisionNumberWithLines(billId, bill.getCurrentRevisionNumber())

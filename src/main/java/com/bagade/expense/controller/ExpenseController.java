@@ -1,5 +1,6 @@
 package com.bagade.expense.controller;
 
+import com.bagade.auth.entity.UserRole;
 import com.bagade.auth.security.AppUserPrincipal;
 import com.bagade.common.dto.PagedResponse;
 import com.bagade.expense.dto.CreateExpenseRequest;
@@ -36,9 +37,14 @@ public class ExpenseController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
             @RequestParam(required = false) String category,
             @RequestParam(required = false) ExpenseRelatedToType relatedToType,
+            @RequestParam(required = false) UUID createdBy,
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "25") int size) {
-        return ResponseEntity.ok(expenseService.listExpenses(from, to, category, relatedToType, page, size));
+            @RequestParam(defaultValue = "25") int size,
+            @AuthenticationPrincipal AppUserPrincipal principal) {
+        boolean isOwner = principal != null && principal.getRole() == UserRole.OWNER;
+        return ResponseEntity.ok(
+                expenseService.listExpenses(from, to, category, relatedToType, createdBy, isOwner, page, size)
+        );
     }
 
     @GetMapping("/summary")
@@ -51,14 +57,17 @@ public class ExpenseController {
     public ResponseEntity<ExpenseResponse> createExpense(
             @Valid @RequestBody CreateExpenseRequest request,
             @AuthenticationPrincipal AppUserPrincipal principal) {
-        ExpenseResponse created = expenseService.createExpense(request, principal.getId());
+        boolean isOwner = principal != null && principal.getRole() == UserRole.OWNER;
+        ExpenseResponse created = expenseService.createExpense(request, principal.getId(), isOwner);
         return ResponseEntity.status(HttpStatus.CREATED).body(created);
     }
 
     @PatchMapping("/{id}")
     public ResponseEntity<ExpenseResponse> updateExpense(
             @PathVariable UUID id,
-            @Valid @RequestBody UpdateExpenseRequest request) {
-        return ResponseEntity.ok(expenseService.updateExpense(id, request));
+            @Valid @RequestBody UpdateExpenseRequest request,
+            @AuthenticationPrincipal AppUserPrincipal principal) {
+        boolean isOwner = principal != null && principal.getRole() == UserRole.OWNER;
+        return ResponseEntity.ok(expenseService.updateExpense(id, request, isOwner));
     }
 }
