@@ -1,10 +1,12 @@
 package com.bagade.reporting.controller;
 
+import com.bagade.reporting.dto.BusinessOverviewResponse;
 import com.bagade.reporting.dto.CollectionsReportResponse;
 import com.bagade.reporting.dto.SalesReportResponse;
 import com.bagade.reporting.dto.StockAgeingReportResponse;
 import com.bagade.reporting.dto.StockAuditReportResponse;
 import com.bagade.reporting.dto.VendorReportResponse;
+import com.bagade.reporting.service.BusinessOverviewReportService;
 import com.bagade.reporting.service.SalesAndCollectionsReportService;
 import com.bagade.reporting.service.VendorAndStockReportService;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -22,12 +24,22 @@ public class ReportingController {
 
     private final SalesAndCollectionsReportService salesAndCollectionsService;
     private final VendorAndStockReportService vendorAndStockService;
+    private final BusinessOverviewReportService businessOverviewService;
 
     public ReportingController(
             SalesAndCollectionsReportService salesAndCollectionsService,
-            VendorAndStockReportService vendorAndStockService) {
+            VendorAndStockReportService vendorAndStockService,
+            BusinessOverviewReportService businessOverviewService) {
         this.salesAndCollectionsService = salesAndCollectionsService;
         this.vendorAndStockService = vendorAndStockService;
+        this.businessOverviewService = businessOverviewService;
+    }
+
+    @GetMapping("/overview")
+    public ResponseEntity<BusinessOverviewResponse> getBusinessOverview(
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        return ResponseEntity.ok(businessOverviewService.getBusinessOverview(from, to));
     }
 
     @GetMapping("/sales")
