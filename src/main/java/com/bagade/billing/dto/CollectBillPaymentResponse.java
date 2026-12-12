@@ -6,5 +6,8 @@ public record CollectBillPaymentResponse(
         UUID paymentId,
         UUID billId,
         long version,
-        String balanceDue
+        String balanceDue,
+        String discountTotal,
+        String extraDiscount,
+        String total
 ) {}

@@ -218,13 +218,13 @@ public class BillingService {
         }
 
         BigDecimal subtotal = BigDecimal.ZERO.setScale(2, RoundingMode.UNNECESSARY);
-        BigDecimal discountTotal = BigDecimal.ZERO.setScale(2, RoundingMode.UNNECESSARY);
+        BigDecimal lineDiscountTotal = BigDecimal.ZERO.setScale(2, RoundingMode.UNNECESSARY);
         boolean canCheckout = true;
         List<BillPreviewLineResponse> previewLines = new ArrayList<>(computedLines.size());
 
         for (ComputedLine cl : computedLines) {
             subtotal = subtotal.add(cl.lineSubtotal());
-            discountTotal = discountTotal.add(cl.discount());
+            lineDiscountTotal = lineDiscountTotal.add(cl.discount());
 
             boolean sufficient = sufficientByIndex.get(cl.index());
             boolean needsBatch = batchSelectionByIndex.get(cl.index());
@@ -258,11 +258,20 @@ public class BillingService {
             ));
         }
 
+        BigDecimal netBeforeDiscounts = subtotal.subtract(lineDiscountTotal);
+        BigDecimal billDiscount = parseOptionalNonNegativeBillDiscount(
+                request.billDiscount(), netBeforeDiscounts, "billDiscount");
+        BigDecimal netAfterBillDiscount = netBeforeDiscounts.subtract(billDiscount);
+        BigDecimal extraDiscount = parseOptionalNonNegativeBillDiscount(
+                request.extraDiscount(), netAfterBillDiscount, "extraDiscount");
+        BigDecimal discountTotal = lineDiscountTotal.add(billDiscount).add(extraDiscount);
         BigDecimal total = subtotal.subtract(discountTotal);
         return new BillPreviewResponse(
                 previewLines,
                 CatalogValues.formatPrice(subtotal),
                 CatalogValues.formatPrice(discountTotal),
+                CatalogValues.formatPrice(billDiscount),
+                CatalogValues.formatPrice(extraDiscount),
                 CatalogValues.formatPrice(total),
                 canCheckout
         );
@@ -321,11 +330,18 @@ public class BillingService {
         );
 
         BigDecimal subtotal = BigDecimal.ZERO.setScale(2, RoundingMode.UNNECESSARY);
-        BigDecimal discountTotal = BigDecimal.ZERO.setScale(2, RoundingMode.UNNECESSARY);
+        BigDecimal lineDiscountTotal = BigDecimal.ZERO.setScale(2, RoundingMode.UNNECESSARY);
         for (ComputedLine cl : computedLines) {
             subtotal = subtotal.add(cl.lineSubtotal());
-            discountTotal = discountTotal.add(cl.discount());
+            lineDiscountTotal = lineDiscountTotal.add(cl.discount());
         }
+        BigDecimal netBeforeDiscounts = subtotal.subtract(lineDiscountTotal);
+        BigDecimal billDiscount = parseOptionalNonNegativeBillDiscount(
+                request.billDiscount(), netBeforeDiscounts, "billDiscount");
+        BigDecimal netAfterBillDiscount = netBeforeDiscounts.subtract(billDiscount);
+        BigDecimal extraDiscount = parseOptionalNonNegativeBillDiscount(
+                request.extraDiscount(), netAfterBillDiscount, "extraDiscount");
+        BigDecimal discountTotal = lineDiscountTotal.add(billDiscount).add(extraDiscount);
         BigDecimal total = subtotal.subtract(discountTotal);
         BigDecimal expectedTotal = CatalogValues.parsePrice(request.expectedTotal(), "expectedTotal");
 
@@ -368,6 +384,8 @@ public class BillingService {
                 actorUserId,
                 subtotal,
                 discountTotal,
+                billDiscount,
+                extraDiscount,
                 total,
                 paid,
                 balanceDue,
@@ -379,6 +397,8 @@ public class BillingService {
                 1,
                 subtotal,
                 discountTotal,
+                billDiscount,
+                extraDiscount,
                 total,
                 paid,
                 balanceDue,
@@ -406,14 +426,20 @@ public class BillingService {
         }
         BillRevision savedRevision = billRevisionRepository.saveAndFlush(revision);
 
+        List<BigDecimal> lineWeights = computedLines.stream().map(ComputedLine::lineTotal).toList();
+        BigDecimal combinedBillLevelDiscount = billDiscount.add(extraDiscount);
+        List<BigDecimal> discountShares = stockHelper.allocateProportionalShares(
+                combinedBillLevelDiscount, lineWeights);
+
         BillingEvent issueEvent = new BillingEvent(bill, savedRevision, BillingEventType.ISSUE, issuedAt, actorUserId);
         for (int i = 0; i < computedLines.size(); i++) {
             ComputedLine cl = computedLines.get(i);
+            BigDecimal netEventLineTotal = cl.lineTotal().subtract(discountShares.get(i));
             issueEvent.addLine(new BillingEventLine(
                     logicalLineIds.get(i),
                     cl.sku(),
                     cl.request().quantity(),
-                    cl.lineTotal()
+                    netEventLineTotal
             ));
         }
         BillingEvent savedIssueEvent = billingEventRepository.saveAndFlush(issueEvent);
@@ -454,6 +480,8 @@ public class BillingService {
                 bill.getStatus(),
                 CatalogValues.formatPrice(bill.getSubtotal()),
                 CatalogValues.formatPrice(bill.getDiscountTotal()),
+                CatalogValues.formatPrice(bill.getBillDiscount()),
+                CatalogValues.formatPrice(bill.getExtraDiscount()),
                 CatalogValues.formatPrice(bill.getTotal()),
                 CatalogValues.formatPrice(bill.getPaid()),
                 CatalogValues.formatPrice(bill.getBalanceDue()),
@@ -508,7 +536,8 @@ public class BillingService {
                 CatalogValues.formatPrice(row.total()),
                 CatalogValues.formatPrice(row.paid()),
                 CatalogValues.formatPrice(row.balanceDue()),
-                row.exchangeAllowed()
+                row.exchangeAllowed(),
+                CatalogValues.formatPrice(row.extraDiscount())
         ));
 
         return PagedResponse.from(mapped);
@@ -637,6 +666,8 @@ public class BillingService {
                 customer != null ? customer.getContact() : null,
                 CatalogValues.formatPrice(bill.getSubtotal()),
                 CatalogValues.formatPrice(bill.getDiscountTotal()),
+                CatalogValues.formatPrice(bill.getBillDiscount()),
+                CatalogValues.formatPrice(bill.getExtraDiscount()),
                 CatalogValues.formatPrice(bill.getTotal()),
                 CatalogValues.formatPrice(bill.getPaid()),
                 CatalogValues.formatPrice(bill.getBalanceDue()),
@@ -701,6 +732,8 @@ public class BillingService {
                     lines,
                     CatalogValues.formatPrice(revision.getSubtotal()),
                     CatalogValues.formatPrice(revision.getDiscountTotal()),
+                    CatalogValues.formatPrice(revision.getBillDiscount()),
+                    CatalogValues.formatPrice(revision.getExtraDiscount()),
                     CatalogValues.formatPrice(revision.getTotal()),
                     CatalogValues.formatPrice(revision.getPaidSnapshot()),
                     CatalogValues.formatPrice(revision.getBalanceDueSnapshot()),
@@ -767,6 +800,8 @@ public class BillingService {
                 lines,
                 CatalogValues.formatPrice(bill.getSubtotal()),
                 CatalogValues.formatPrice(bill.getDiscountTotal()),
+                CatalogValues.formatPrice(bill.getBillDiscount()),
+                CatalogValues.formatPrice(bill.getExtraDiscount()),
                 CatalogValues.formatPrice(bill.getTotal()),
                 CatalogValues.formatPrice(bill.getPaid()),
                 CatalogValues.formatPrice(bill.getBalanceDue()),
@@ -813,6 +848,8 @@ public class BillingService {
         canonical.put("expectedTotal", request.expectedTotal() != null ? request.expectedTotal().trim() : null);
         canonical.put("customerId", request.customerId() != null ? request.customerId().toString() : null);
         canonical.put("exchangeAllowed", request.isExchangeAllowed());
+        canonical.put("billDiscount", request.billDiscount() != null ? request.billDiscount().trim() : null);
+        canonical.put("extraDiscount", request.extraDiscount() != null ? request.extraDiscount().trim() : null);
         canonical.put("lines", stockHelper.canonicalizeBillLines(request.lines()));
 
         List<Map<String, Object>> payList = new ArrayList<>(paymentRequests.size());
@@ -825,5 +862,24 @@ public class BillingService {
         }
         canonical.put("payments", payList);
         return canonical;
+    }
+
+    private BigDecimal parseOptionalNonNegativeBillDiscount(
+            String rawDiscount,
+            BigDecimal maxAllowed,
+            String fieldName) {
+        if (rawDiscount == null || rawDiscount.trim().isEmpty()) {
+            return BigDecimal.ZERO.setScale(2, RoundingMode.UNNECESSARY);
+        }
+        BigDecimal discount = CatalogValues.parsePrice(rawDiscount, fieldName);
+        if (discount.compareTo(maxAllowed) > 0) {
+            String label = "billDiscount".equals(fieldName) ? "Bill discount" : "Extra discount";
+            throw new RequestValidationException(
+                    fieldName,
+                    label + " cannot exceed remaining bill payable amount ("
+                            + CatalogValues.formatPrice(maxAllowed) + ")"
+            );
+        }
+        return discount;
     }
 }

@@ -18,5 +18,19 @@ public record CollectBillPaymentRequest(
         String amount,
 
         @Size(max = 150, message = "Payment reference must not exceed 150 characters")
-        String reference
-) {}
+        String reference,
+
+        @ValidInrPrice(allowNull = true)
+        String extraDiscount,
+
+        @Size(max = 500, message = "Extra discount reason must not exceed 500 characters")
+        String extraDiscountReason
+) {
+    public CollectBillPaymentRequest(
+            Long expectedVersion,
+            PaymentMode mode,
+            String amount,
+            String reference) {
+        this(expectedVersion, mode, amount, reference, null, null);
+    }
+}

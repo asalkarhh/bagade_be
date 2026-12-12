@@ -1,5 +1,7 @@
 package com.bagade.billing.service;
 
+import com.bagade.billing.dto.ApplyExtraDiscountRequest;
+import com.bagade.billing.dto.ApplyExtraDiscountResponse;
 import com.bagade.billing.dto.BillAllocationResponse;
 import com.bagade.billing.dto.BillLineRequest;
 import com.bagade.billing.dto.BillStockEffectResponse;
@@ -87,6 +89,7 @@ public class BillCorrectionService {
     private static final String EXCHANGE_BILL_OPERATION = "POST_BILL_EXCHANGE";
     private static final String CANCEL_BILL_OPERATION = "POST_BILL_CANCEL";
     private static final String COLLECT_PAYMENT_OPERATION = "POST_BILL_PAYMENT";
+    private static final String APPLY_EXTRA_DISCOUNT_OPERATION = "POST_BILL_EXTRA_DISCOUNT";
 
     private final BillRepository billRepository;
     private final BillRevisionRepository billRevisionRepository;
@@ -322,12 +325,29 @@ public class BillCorrectionService {
 
         BigDecimal newSubtotal = BigDecimal.ZERO.setScale(2, RoundingMode.UNNECESSARY);
         BigDecimal newDiscountTotal = BigDecimal.ZERO.setScale(2, RoundingMode.UNNECESSARY);
-        BigDecimal newTotal = BigDecimal.ZERO.setScale(2, RoundingMode.UNNECESSARY);
+        BigDecimal newLineNetTotal = BigDecimal.ZERO.setScale(2, RoundingMode.UNNECESSARY);
         for (PlannedEditLine pl : plannedLines) {
             newSubtotal = newSubtotal.add(pl.activeGross());
             newDiscountTotal = newDiscountTotal.add(pl.activeDiscount());
-            newTotal = newTotal.add(pl.activeNet());
+            newLineNetTotal = newLineNetTotal.add(pl.activeNet());
         }
+
+        BigDecimal keptBillDiscount = (request.billDiscount() != null && !request.billDiscount().trim().isEmpty())
+                ? CatalogValues.parsePrice(request.billDiscount(), "billDiscount")
+                : bill.getBillDiscount();
+        BigDecimal keptExtraDiscount = (request.extraDiscount() != null && !request.extraDiscount().trim().isEmpty())
+                ? CatalogValues.parsePrice(request.extraDiscount(), "extraDiscount")
+                : bill.getExtraDiscount();
+        BigDecimal combinedBillDiscount = keptBillDiscount.add(keptExtraDiscount);
+        if (combinedBillDiscount.compareTo(newLineNetTotal) > 0) {
+            throw new RequestValidationException(
+                    "expectedTotal",
+                    "Bill payable amount (" + CatalogValues.formatPrice(newLineNetTotal)
+                            + ") cannot be less than bill & extra discount (" + CatalogValues.formatPrice(combinedBillDiscount) + ")"
+            );
+        }
+        newDiscountTotal = newDiscountTotal.add(combinedBillDiscount);
+        BigDecimal newTotal = newLineNetTotal.subtract(combinedBillDiscount);
 
         if (newTotal.compareTo(expectedTotal) != 0) {
             throw new PriceChangedException(
@@ -362,6 +382,8 @@ public class BillCorrectionService {
                 bill.getCurrentRevisionNumber() + 1,
                 newSubtotal,
                 newDiscountTotal,
+                keptBillDiscount,
+                keptExtraDiscount,
                 newTotal,
                 settlementResult.netPaid(),
                 settlementResult.balanceDue(),
@@ -534,6 +556,8 @@ public class BillCorrectionService {
 
         bill.setCurrentRevisionNumber(savedRevision.getRevisionNumber());
         bill.setStatus(stockHelper.deriveNonCancelledStatus(savedRevision));
+        bill.setBillDiscount(keptBillDiscount);
+        bill.setExtraDiscount(keptExtraDiscount);
         bill.applyFinancialUpdate(
                 newSubtotal, newDiscountTotal, newTotal, settlementResult.netPaid(), settlementResult.balanceDue(), now
         );
@@ -816,6 +840,12 @@ public class BillCorrectionService {
         BigDecimal newSubtotal = bill.getSubtotal().add(subtotalDelta);
         BigDecimal newDiscountTotal = bill.getDiscountTotal().add(discountDelta);
         BigDecimal newTotal = bill.getTotal().add(priceDifference);
+        if (newTotal.compareTo(BigDecimal.ZERO) < 0) {
+            throw new RequestValidationException(
+                    "replacementLines",
+                    "Replacement value cannot make bill total negative after existing extra discount"
+            );
+        }
 
         NetSettlementResult settlementResult = validateSettlement(bill, newTotal, parsedSettlement);
 
@@ -839,6 +869,8 @@ public class BillCorrectionService {
                 bill.getCurrentRevisionNumber() + 1,
                 newSubtotal,
                 newDiscountTotal,
+                bill.getBillDiscount(),
+                bill.getExtraDiscount(),
                 newTotal,
                 settlementResult.netPaid(),
                 settlementResult.balanceDue(),
@@ -1081,12 +1113,20 @@ public class BillCorrectionService {
         BigDecimal discountDelta = bill.getDiscountTotal().negate();
         BigDecimal amountDelta = bill.getTotal().negate();
 
+        List<BigDecimal> cancelWeights = unreturnedLines.stream()
+                .map(BillLine::getRemainingNetAmount)
+                .toList();
+        List<BigDecimal> extraCancelShares = stockHelper.allocateProportionalShares(
+                bill.getBillDiscount().add(bill.getExtraDiscount()), cancelWeights
+        );
+
         BillingEvent cancelEvent = new BillingEvent(
                 bill, currentRevision, BillingEventType.CANCEL, now, actorUserId, reason
         );
-        for (BillLine line : unreturnedLines) {
+        for (int i = 0; i < unreturnedLines.size(); i++) {
+            BillLine line = unreturnedLines.get(i);
             int remQty = line.getReturnableQuantity();
-            BigDecimal remNet = line.getRemainingNetAmount();
+            BigDecimal remNet = line.getRemainingNetAmount().subtract(extraCancelShares.get(i));
             cancelEvent.addLine(new BillingEventLine(
                     line.getLogicalLineId(),
                     line.getSku(),
@@ -1135,6 +1175,8 @@ public class BillCorrectionService {
 
         BigDecimal zero = BigDecimal.ZERO.setScale(2, RoundingMode.UNNECESSARY);
         bill.setStatus(BillStatus.CANCELLED);
+        bill.setBillDiscount(zero);
+        bill.setExtraDiscount(zero);
         bill.applyFinancialUpdate(zero, zero, zero, zero, zero, now);
 
         entityManager.flush();
@@ -1165,9 +1207,21 @@ public class BillCorrectionService {
         if (amount.compareTo(BigDecimal.ZERO) <= 0) {
             throw new RequestValidationException("amount", "Payment amount must be greater than 0.00");
         }
+        BigDecimal extraDiscount = (request.extraDiscount() != null && !request.extraDiscount().trim().isEmpty())
+                ? CatalogValues.parsePrice(request.extraDiscount(), "extraDiscount")
+                : BigDecimal.ZERO.setScale(2, RoundingMode.UNNECESSARY);
+        String normalizedExtraReason = CatalogValues.normalizeOptionalText(request.extraDiscountReason());
         String normalizedRef = CatalogValues.normalizeOptionalText(request.reference());
         String requestHash = idempotencyService.computeRequestHash(
-                buildCanonicalPaymentRequest(billId, request.expectedVersion(), request.mode().name(), amount, normalizedRef)
+                buildCanonicalPaymentRequest(
+                        billId,
+                        request.expectedVersion(),
+                        request.mode().name(),
+                        amount,
+                        normalizedRef,
+                        extraDiscount,
+                        normalizedExtraReason
+                )
         );
 
         var fastReplay = idempotencyService.findReplay(
@@ -1193,15 +1247,31 @@ public class BillCorrectionService {
                             + " exceeds remaining bill balance due " + CatalogValues.formatPrice(bill.getBalanceDue())
             );
         }
+        if (extraDiscount.compareTo(BigDecimal.ZERO) > 0
+                && amount.add(extraDiscount).compareTo(bill.getBalanceDue()) > 0) {
+            throw new RequestValidationException(
+                    "extraDiscount",
+                    "Payment plus extra discount (" + CatalogValues.formatPrice(amount.add(extraDiscount))
+                            + ") exceeds remaining balance due " + CatalogValues.formatPrice(bill.getBalanceDue())
+            );
+        }
 
         Instant now = Instant.now();
+        BillRevision currentRevision = billRevisionRepository
+                .findByBillIdAndRevisionNumberWithLines(billId, bill.getCurrentRevisionNumber())
+                .orElseThrow(() -> new ResourceNotFoundException("Bill revision not found"));
+
+        if (extraDiscount.compareTo(BigDecimal.ZERO) > 0) {
+            String effectiveReason = normalizedExtraReason != null
+                    ? normalizedExtraReason
+                    : "Settlement extra discount with payment";
+            recordExtraDiscountAdjustment(bill, currentRevision, extraDiscount, effectiveReason, now, actorUserId);
+        }
+
         BigDecimal newPaid = bill.getPaid().add(amount);
         BigDecimal newBalanceDue = bill.getBalanceDue().subtract(amount);
 
-        // Link to currentRevision for historical reprint ONLY if bill total has not diverged via post-revision returns
-        BillRevision currentRevision = billRevisionRepository
-                .findByBillIdAndRevisionNumber(billId, bill.getCurrentRevisionNumber())
-                .orElseThrow(() -> new ResourceNotFoundException("Bill revision not found"));
+        // Link to currentRevision for historical reprint ONLY if bill total has not diverged via post-revision adjustments
         BillRevision linkedRevision = null;
         if (bill.getTotal().compareTo(currentRevision.getTotal()) == 0) {
             linkedRevision = currentRevision;
@@ -1235,7 +1305,10 @@ public class BillCorrectionService {
                 savedPayment.getId(),
                 bill.getId(),
                 bill.getVersion(),
-                CatalogValues.formatPrice(bill.getBalanceDue())
+                CatalogValues.formatPrice(bill.getBalanceDue()),
+                CatalogValues.formatPrice(bill.getDiscountTotal()),
+                CatalogValues.formatPrice(bill.getExtraDiscount()),
+                CatalogValues.formatPrice(bill.getTotal())
         );
 
         idempotencyService.saveResult(
@@ -1243,6 +1316,137 @@ public class BillCorrectionService {
         );
 
         return response;
+    }
+
+    @Transactional
+    public ApplyExtraDiscountResponse applyExtraDiscount(
+            UUID billId,
+            ApplyExtraDiscountRequest request,
+            String rawIdempotencyKey,
+            UUID actorUserId) {
+
+        String idempotencyKey = idempotencyService.validateKey(rawIdempotencyKey);
+        BigDecimal amount = CatalogValues.parsePrice(request.amount(), "amount");
+        if (amount.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new RequestValidationException("amount", "Extra discount amount must be greater than 0.00");
+        }
+        String normalizedReason = CatalogValues.normalizeOptionalText(request.reason());
+        String requestHash = idempotencyService.computeRequestHash(
+                buildCanonicalExtraDiscountRequest(billId, request.expectedVersion(), amount, normalizedReason)
+        );
+
+        var fastReplay = idempotencyService.findReplay(
+                APPLY_EXTRA_DISCOUNT_OPERATION, idempotencyKey, requestHash, ApplyExtraDiscountResponse.class);
+        if (fastReplay.isPresent()) {
+            return fastReplay.get().body();
+        }
+
+        Bill bill = billRepository.findByIdForUpdate(billId)
+                .orElseThrow(() -> new ResourceNotFoundException("Bill not found"));
+
+        var postLockReplay = idempotencyService.findReplay(
+                APPLY_EXTRA_DISCOUNT_OPERATION, idempotencyKey, requestHash, ApplyExtraDiscountResponse.class);
+        if (postLockReplay.isPresent()) {
+            return postLockReplay.get().body();
+        }
+
+        ensureModifiableAndVersion(bill, request.expectedVersion());
+
+        if (bill.getStatus() == BillStatus.RETURNED || bill.getBalanceDue().compareTo(BigDecimal.ZERO) <= 0) {
+            throw new RequestValidationException("amount", "No remaining balance due is available for extra discount");
+        }
+        if (amount.compareTo(bill.getBalanceDue()) > 0) {
+            throw new RequestValidationException(
+                    "amount",
+                    "Extra discount (" + CatalogValues.formatPrice(amount)
+                            + ") exceeds remaining balance due " + CatalogValues.formatPrice(bill.getBalanceDue())
+            );
+        }
+
+        BillRevision currentRevision = billRevisionRepository
+                .findByBillIdAndRevisionNumberWithLines(billId, bill.getCurrentRevisionNumber())
+                .orElseThrow(() -> new ResourceNotFoundException("Bill revision not found"));
+
+        Instant now = Instant.now();
+        String effectiveReason = normalizedReason != null ? normalizedReason : "Extra discount on finalized bill";
+        BillingEvent savedEvent = recordExtraDiscountAdjustment(
+                bill, currentRevision, amount, effectiveReason, now, actorUserId
+        );
+
+        entityManager.flush();
+
+        ApplyExtraDiscountResponse response = new ApplyExtraDiscountResponse(
+                savedEvent.getId(),
+                bill.getId(),
+                bill.getVersion(),
+                CatalogValues.formatPrice(bill.getDiscountTotal()),
+                CatalogValues.formatPrice(bill.getExtraDiscount()),
+                CatalogValues.formatPrice(bill.getTotal()),
+                CatalogValues.formatPrice(bill.getBalanceDue())
+        );
+
+        idempotencyService.saveResult(
+                APPLY_EXTRA_DISCOUNT_OPERATION, idempotencyKey, requestHash, 201, response, actorUserId
+        );
+
+        return response;
+    }
+
+    private BillingEvent recordExtraDiscountAdjustment(
+            Bill bill,
+            BillRevision currentRevision,
+            BigDecimal amount,
+            String reason,
+            Instant now,
+            UUID actorUserId) {
+        List<BillLine> activeLines = currentRevision.getLines().stream()
+                .filter(l -> l.getRemainingNetAmount().compareTo(BigDecimal.ZERO) > 0)
+                .toList();
+        List<BigDecimal> weights = activeLines.stream()
+                .map(BillLine::getRemainingNetAmount)
+                .toList();
+        List<BigDecimal> shares = stockHelper.allocateProportionalShares(amount, weights);
+
+        BillingEvent discountEvent = new BillingEvent(
+                bill, currentRevision, BillingEventType.EXTRA_DISCOUNT, now, actorUserId, reason
+        );
+        for (int i = 0; i < activeLines.size(); i++) {
+            BigDecimal share = shares.get(i);
+            if (share.compareTo(BigDecimal.ZERO) > 0) {
+                BillLine line = activeLines.get(i);
+                discountEvent.addLine(new BillingEventLine(
+                        line.getLogicalLineId(),
+                        line.getSku(),
+                        0,
+                        share.negate()
+                ));
+            }
+        }
+        BillingEvent savedEvent = billingEventRepository.saveAndFlush(discountEvent);
+
+        BigDecimal zero = BigDecimal.ZERO.setScale(2, RoundingMode.UNNECESSARY);
+        salesAdjustmentRepository.save(new SalesAdjustment(
+                bill,
+                savedEvent,
+                BillingEventType.EXTRA_DISCOUNT,
+                zero,
+                amount,
+                amount.negate(),
+                now,
+                actorUserId
+        ));
+
+        bill.setExtraDiscount(bill.getExtraDiscount().add(amount));
+        bill.applyFinancialUpdate(
+                bill.getSubtotal(),
+                bill.getDiscountTotal().add(amount),
+                bill.getTotal().subtract(amount),
+                bill.getPaid(),
+                bill.getBalanceDue().subtract(amount),
+                now
+        );
+
+        return savedEvent;
     }
 
     private void ensureModifiableAndVersion(Bill bill, Long expectedVersion) {
@@ -1413,13 +1617,32 @@ public class BillCorrectionService {
             Long expectedVersion,
             String mode,
             BigDecimal amount,
-            String normalizedRef) {
+            String normalizedRef,
+            BigDecimal extraDiscount,
+            String normalizedExtraReason) {
         Map<String, Object> canonical = new LinkedHashMap<>();
         canonical.put("billId", billId.toString());
         canonical.put("expectedVersion", expectedVersion);
         canonical.put("mode", mode);
         canonical.put("amount", CatalogValues.formatPrice(amount));
         canonical.put("reference", normalizedRef);
+        if (extraDiscount != null && extraDiscount.compareTo(BigDecimal.ZERO) > 0) {
+            canonical.put("extraDiscount", CatalogValues.formatPrice(extraDiscount));
+            canonical.put("extraDiscountReason", normalizedExtraReason);
+        }
+        return canonical;
+    }
+
+    private Map<String, Object> buildCanonicalExtraDiscountRequest(
+            UUID billId,
+            Long expectedVersion,
+            BigDecimal amount,
+            String normalizedReason) {
+        Map<String, Object> canonical = new LinkedHashMap<>();
+        canonical.put("billId", billId.toString());
+        canonical.put("expectedVersion", expectedVersion);
+        canonical.put("amount", CatalogValues.formatPrice(amount));
+        canonical.put("reason", normalizedReason);
         return canonical;
     }
 

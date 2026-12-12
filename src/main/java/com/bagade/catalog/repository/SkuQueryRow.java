@@ -7,6 +7,8 @@ public record SkuQueryRow(
         UUID skuId,
         UUID productId,
         String productName,
+        String brand,
+        String categoryName,
         String size,
         String skuCode,
         BigDecimal defaultSellingPrice,

@@ -27,5 +27,20 @@ public record CreateBillRevisionRequest(
         String expectedTotal,
 
         @Valid
-        List<SettlementEntryRequest> settlement
-) {}
+        List<SettlementEntryRequest> settlement,
+
+        @ValidInrPrice(allowNull = true)
+        String billDiscount,
+
+        @ValidInrPrice(allowNull = true)
+        String extraDiscount
+) {
+    public CreateBillRevisionRequest(
+            Long expectedVersion,
+            String reason,
+            List<EditBillLineRequest> lines,
+            String expectedTotal,
+            List<SettlementEntryRequest> settlement) {
+        this(expectedVersion, reason, lines, expectedTotal, settlement, null, null);
+    }
+}

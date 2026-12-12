@@ -49,6 +49,12 @@ public class Bill {
     @Column(name = "discount_total", nullable = false, precision = 12, scale = 2)
     private BigDecimal discountTotal;
 
+    @Column(name = "bill_discount", nullable = false, precision = 12, scale = 2)
+    private BigDecimal billDiscount = BigDecimal.ZERO.setScale(2);
+
+    @Column(name = "extra_discount", nullable = false, precision = 12, scale = 2)
+    private BigDecimal extraDiscount = BigDecimal.ZERO.setScale(2);
+
     @Column(nullable = false, precision = 12, scale = 2)
     private BigDecimal total;
 
@@ -93,6 +99,41 @@ public class Bill {
             BigDecimal paid,
             BigDecimal balanceDue,
             boolean exchangeAllowed) {
+        this(billNumber, customer, issueDate, issuedAt, issuedBy, subtotal, discountTotal,
+                BigDecimal.ZERO.setScale(2), total, paid, balanceDue, exchangeAllowed);
+    }
+
+    public Bill(
+            String billNumber,
+            Customer customer,
+            LocalDate issueDate,
+            Instant issuedAt,
+            UUID issuedBy,
+            BigDecimal subtotal,
+            BigDecimal discountTotal,
+            BigDecimal extraDiscount,
+            BigDecimal total,
+            BigDecimal paid,
+            BigDecimal balanceDue,
+            boolean exchangeAllowed) {
+        this(billNumber, customer, issueDate, issuedAt, issuedBy, subtotal, discountTotal,
+                BigDecimal.ZERO.setScale(2), extraDiscount, total, paid, balanceDue, exchangeAllowed);
+    }
+
+    public Bill(
+            String billNumber,
+            Customer customer,
+            LocalDate issueDate,
+            Instant issuedAt,
+            UUID issuedBy,
+            BigDecimal subtotal,
+            BigDecimal discountTotal,
+            BigDecimal billDiscount,
+            BigDecimal extraDiscount,
+            BigDecimal total,
+            BigDecimal paid,
+            BigDecimal balanceDue,
+            boolean exchangeAllowed) {
         this.billNumber = billNumber;
         this.customer = customer;
         this.issueDate = issueDate;
@@ -102,6 +143,8 @@ public class Bill {
         this.currentRevisionNumber = 1;
         this.subtotal = subtotal;
         this.discountTotal = discountTotal;
+        this.billDiscount = billDiscount;
+        this.extraDiscount = extraDiscount;
         this.total = total;
         this.paid = paid;
         this.balanceDue = balanceDue;
@@ -182,6 +225,22 @@ public class Bill {
 
     public BigDecimal getDiscountTotal() {
         return discountTotal;
+    }
+
+    public BigDecimal getBillDiscount() {
+        return billDiscount;
+    }
+
+    public void setBillDiscount(BigDecimal billDiscount) {
+        this.billDiscount = billDiscount;
+    }
+
+    public BigDecimal getExtraDiscount() {
+        return extraDiscount;
+    }
+
+    public void setExtraDiscount(BigDecimal extraDiscount) {
+        this.extraDiscount = extraDiscount;
     }
 
     public BigDecimal getTotal() {

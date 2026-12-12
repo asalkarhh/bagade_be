@@ -14,5 +14,6 @@ public record BillListRow(
         BigDecimal total,
         BigDecimal paid,
         BigDecimal balanceDue,
-        boolean exchangeAllowed
+        boolean exchangeAllowed,
+        BigDecimal extraDiscount
 ) {}

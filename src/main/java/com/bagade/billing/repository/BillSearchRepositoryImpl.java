@@ -54,7 +54,7 @@ public class BillSearchRepositoryImpl implements BillSearchRepository {
 
         String selectJpql = """
                 SELECT new com.bagade.billing.repository.BillListRow(
-                    b.id, b.billNumber, b.issueDate, b.status, b.total, b.paid, b.balanceDue, b.exchangeAllowed
+                    b.id, b.billNumber, b.issueDate, b.status, b.total, b.paid, b.balanceDue, b.exchangeAllowed, b.extraDiscount
                 )
                 FROM Bill b
                 """ + whereClause + " ORDER BY b.issueDate DESC, b.issuedAt DESC, b.id DESC";

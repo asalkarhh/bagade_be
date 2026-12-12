@@ -1078,6 +1078,66 @@ class BillCorrectionIntegrationTest {
 
         List<PaymentEntry> payments = paymentEntryRepository.findByBillIdOrderByPostedAtAscIdAsc(billId);
         assertThat(payments).hasSize(3);
+
+        // Bill with overall bill discount + extra discount at creation + post-bill extra discount
+        var extraCreatePayload = new LinkedHashMap<String, Object>();
+        extraCreatePayload.put("lines", List.of(Map.of("skuId", skuId.toString(), "quantity", 2)));
+        extraCreatePayload.put("billDiscount", "100.00");
+        extraCreatePayload.put("extraDiscount", "50.00");
+        extraCreatePayload.put("expectedTotal", "1850.00");
+        extraCreatePayload.put("customerId", customerId.toString());
+        extraCreatePayload.put("payments", List.of(Map.of("mode", "CASH", "amount", "1500.00")));
+
+        MvcResult extraCreatedRes = mockMvc.perform(post("/api/v1/bills")
+                        .session(worker.session())
+                        .header("X-CSRF-Token", worker.csrfToken())
+                        .header("Idempotency-Key", "bill-extra-disc-create")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(extraCreatePayload)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.discountTotal").value("150.00"))
+                .andExpect(jsonPath("$.billDiscount").value("100.00"))
+                .andExpect(jsonPath("$.extraDiscount").value("50.00"))
+                .andExpect(jsonPath("$.total").value("1850.00"))
+                .andExpect(jsonPath("$.balanceDue").value("350.00"))
+                .andReturn();
+        UUID extraBillId = UUID.fromString(objectMapper.readTree(extraCreatedRes.getResponse().getContentAsString()).get("billId").asText());
+
+        // Partial payment ₹200 + extra discount ₹50 -> remaining balance ₹100
+        mockMvc.perform(post("/api/v1/bills/{id}/payments", extraBillId)
+                        .session(worker.session())
+                        .header("X-CSRF-Token", worker.csrfToken())
+                        .header("Idempotency-Key", "pay-with-extra-disc-1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "expectedVersion", 0,
+                                "mode", "UPI",
+                                "amount", "200.00",
+                                "extraDiscount", "50.00",
+                                "extraDiscountReason", "Customer paid less"
+                        ))))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.discountTotal").value("200.00"))
+                .andExpect(jsonPath("$.extraDiscount").value("100.00"))
+                .andExpect(jsonPath("$.total").value("1800.00"))
+                .andExpect(jsonPath("$.balanceDue").value("100.00"));
+
+        // Standalone extra discount waives remaining ₹100
+        mockMvc.perform(post("/api/v1/bills/{id}/discounts", extraBillId)
+                        .session(worker.session())
+                        .header("X-CSRF-Token", worker.csrfToken())
+                        .header("Idempotency-Key", "standalone-extra-disc-1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "expectedVersion", 1,
+                                "amount", "100.00",
+                                "reason", "Settled in full"
+                        ))))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.discountTotal").value("300.00"))
+                .andExpect(jsonPath("$.extraDiscount").value("200.00"))
+                .andExpect(jsonPath("$.total").value("1700.00"))
+                .andExpect(jsonPath("$.balanceDue").value("0.00"));
         assertThat(payments).allSatisfy(p -> assertThat(p.getDirection()).isEqualTo(PaymentDirection.PAYMENT));
 
         mockMvc.perform(get("/api/v1/bills")

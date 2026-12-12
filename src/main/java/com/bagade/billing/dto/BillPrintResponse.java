@@ -21,6 +21,8 @@ public record BillPrintResponse(
         List<BillPrintLineResponse> lines,
         String subtotal,
         String discountTotal,
+        String billDiscount,
+        String extraDiscount,
         String total,
         String paid,
         String balanceDue,

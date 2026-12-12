@@ -30,6 +30,12 @@ public class BillRevision {
     @Column(name = "discount_total", nullable = false, precision = 12, scale = 2)
     private BigDecimal discountTotal;
 
+    @Column(name = "bill_discount", nullable = false, precision = 12, scale = 2)
+    private BigDecimal billDiscount = BigDecimal.ZERO.setScale(2);
+
+    @Column(name = "extra_discount", nullable = false, precision = 12, scale = 2)
+    private BigDecimal extraDiscount = BigDecimal.ZERO.setScale(2);
+
     @Column(nullable = false, precision = 12, scale = 2)
     private BigDecimal total;
 
@@ -74,10 +80,43 @@ public class BillRevision {
             BigDecimal balanceDueSnapshot,
             Instant createdAt,
             UUID createdBy) {
+        this(bill, revisionNumber, subtotal, discountTotal, BigDecimal.ZERO.setScale(2),
+                total, paidSnapshot, balanceDueSnapshot, createdAt, createdBy);
+    }
+
+    public BillRevision(
+            Bill bill,
+            int revisionNumber,
+            BigDecimal subtotal,
+            BigDecimal discountTotal,
+            BigDecimal extraDiscount,
+            BigDecimal total,
+            BigDecimal paidSnapshot,
+            BigDecimal balanceDueSnapshot,
+            Instant createdAt,
+            UUID createdBy) {
+        this(bill, revisionNumber, subtotal, discountTotal, BigDecimal.ZERO.setScale(2),
+                extraDiscount, total, paidSnapshot, balanceDueSnapshot, createdAt, createdBy);
+    }
+
+    public BillRevision(
+            Bill bill,
+            int revisionNumber,
+            BigDecimal subtotal,
+            BigDecimal discountTotal,
+            BigDecimal billDiscount,
+            BigDecimal extraDiscount,
+            BigDecimal total,
+            BigDecimal paidSnapshot,
+            BigDecimal balanceDueSnapshot,
+            Instant createdAt,
+            UUID createdBy) {
         this.bill = bill;
         this.revisionNumber = revisionNumber;
         this.subtotal = subtotal;
         this.discountTotal = discountTotal;
+        this.billDiscount = billDiscount;
+        this.extraDiscount = extraDiscount;
         this.total = total;
         this.paidSnapshot = paidSnapshot;
         this.balanceDueSnapshot = balanceDueSnapshot;
@@ -121,6 +160,14 @@ public class BillRevision {
 
     public BigDecimal getDiscountTotal() {
         return discountTotal;
+    }
+
+    public BigDecimal getBillDiscount() {
+        return billDiscount;
+    }
+
+    public BigDecimal getExtraDiscount() {
+        return extraDiscount;
     }
 
     public BigDecimal getTotal() {

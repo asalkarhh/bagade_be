@@ -37,18 +37,22 @@ public class SkuSearchRepositoryImpl implements SkuSearchRepository {
         if (searchPattern != null) {
             whereClause.append(" AND (LOWER(p.name) LIKE :searchPattern ESCAPE '!' ")
                     .append("OR LOWER(s.skuCode) LIKE :searchPattern ESCAPE '!' ")
-                    .append("OR (s.size IS NOT NULL AND LOWER(s.size) LIKE :searchPattern ESCAPE '!'))");
+                    .append("OR (s.size IS NOT NULL AND LOWER(s.size) LIKE :searchPattern ESCAPE '!') ")
+                    .append("OR (p.brand IS NOT NULL AND LOWER(p.brand) LIKE :searchPattern ESCAPE '!') ")
+                    .append("OR LOWER(c.name) LIKE :searchPattern ESCAPE '!' ")
+                    .append("OR (p.design IS NOT NULL AND LOWER(p.design) LIKE :searchPattern ESCAPE '!'))");
         }
 
         String selectJpql = """
                 SELECT new com.bagade.catalog.repository.SkuQueryRow(
-                    s.id, p.id, p.name, s.size, s.skuCode, s.defaultSellingPrice, s.active, s.version
+                    s.id, p.id, p.name, p.brand, c.name, s.size, s.skuCode, s.defaultSellingPrice, s.active, s.version
                 )
                 FROM Sku s
                 JOIN s.product p
+                JOIN p.category c
                 """ + whereClause + " ORDER BY p.name ASC, s.skuCode ASC, s.id ASC";
 
-        String countJpql = "SELECT COUNT(s.id) FROM Sku s JOIN s.product p" + whereClause;
+        String countJpql = "SELECT COUNT(s.id) FROM Sku s JOIN s.product p JOIN p.category c" + whereClause;
 
         TypedQuery<Long> countQuery = entityManager.createQuery(countJpql, Long.class);
         bindParameters(countQuery, searchPattern, categoryIds, active);

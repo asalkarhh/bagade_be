@@ -5,5 +5,6 @@ public enum BillingEventType {
     RETURN,
     EXCHANGE,
     EDIT,
-    CANCEL
+    CANCEL,
+    EXTRA_DISCOUNT
 }

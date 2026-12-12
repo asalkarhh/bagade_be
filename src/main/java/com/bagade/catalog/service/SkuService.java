@@ -120,6 +120,8 @@ public class SkuService {
                 row.skuId(),
                 row.productId(),
                 row.productName(),
+                row.brand(),
+                row.categoryName(),
                 row.size(),
                 row.skuCode(),
                 CatalogValues.formatPrice(row.defaultSellingPrice()),

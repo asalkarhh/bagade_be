@@ -20,6 +20,8 @@ public record BillDetailResponse(
         String customerContact,
         String subtotal,
         String discountTotal,
+        String billDiscount,
+        String extraDiscount,
         String total,
         String paid,
         String balanceDue,

@@ -38,6 +38,7 @@ import com.bagade.inventory.service.InventoryMovementService.BatchConditionKey;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.math.RoundingMode;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -600,6 +601,70 @@ public class BillingStockHelper {
             return BillStatus.PARTIALLY_RETURNED;
         }
         return BillStatus.RETURNED;
+    }
+
+    public List<BigDecimal> allocateProportionalShares(BigDecimal amount, List<BigDecimal> weights) {
+        List<BigDecimal> shares = new ArrayList<>(weights.size());
+        BigDecimal zero = BigDecimal.ZERO.setScale(2, RoundingMode.UNNECESSARY);
+        for (int i = 0; i < weights.size(); i++) {
+            shares.add(zero);
+        }
+        if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0 || weights.isEmpty()) {
+            return shares;
+        }
+
+        long amountPaise = amount.movePointRight(2).longValueExact();
+        long[] weightPaise = new long[weights.size()];
+        long totalWeightPaise = 0L;
+        for (int i = 0; i < weights.size(); i++) {
+            BigDecimal w = weights.get(i);
+            long wp = (w != null && w.compareTo(BigDecimal.ZERO) > 0)
+                    ? w.movePointRight(2).longValueExact()
+                    : 0L;
+            weightPaise[i] = wp;
+            totalWeightPaise += wp;
+        }
+        if (totalWeightPaise <= 0L) {
+            return shares;
+        }
+
+        BigInteger amtBig = BigInteger.valueOf(amountPaise);
+        BigInteger totalWeightBig = BigInteger.valueOf(totalWeightPaise);
+        long[] allocated = new long[weights.size()];
+        long[] remainders = new long[weights.size()];
+        long distributed = 0L;
+
+        for (int i = 0; i < weights.size(); i++) {
+            if (weightPaise[i] <= 0L) {
+                continue;
+            }
+            BigInteger[] qr = amtBig.multiply(BigInteger.valueOf(weightPaise[i])).divideAndRemainder(totalWeightBig);
+            allocated[i] = qr[0].longValueExact();
+            remainders[i] = qr[1].longValueExact();
+            distributed += allocated[i];
+        }
+
+        long leftover = amountPaise - distributed;
+        List<Integer> order = new ArrayList<>(weights.size());
+        for (int i = 0; i < weights.size(); i++) {
+            if (weightPaise[i] > 0L) {
+                order.add(i);
+            }
+        }
+        order.sort((a, b) -> {
+            int cmp = Long.compare(remainders[b], remainders[a]);
+            return cmp != 0 ? cmp : Integer.compare(a, b);
+        });
+        for (int idx = 0; idx < leftover && idx < order.size(); idx++) {
+            allocated[order.get(idx)] += 1L;
+        }
+
+        for (int i = 0; i < weights.size(); i++) {
+            if (allocated[i] != 0L) {
+                shares.set(i, BigDecimal.valueOf(allocated[i], 2));
+            }
+        }
+        return shares;
     }
 
     public List<Map<String, Object>> canonicalizeBillLines(List<BillLineRequest> lines) {

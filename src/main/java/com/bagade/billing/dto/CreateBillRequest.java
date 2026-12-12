@@ -20,14 +20,39 @@ public record CreateBillRequest(
         @Valid
         List<BillPaymentRequest> payments,
 
-        Boolean exchangeAllowed
+        Boolean exchangeAllowed,
+
+        @ValidInrPrice(allowNull = true)
+        String billDiscount,
+
+        @ValidInrPrice(allowNull = true)
+        String extraDiscount
 ) {
     public CreateBillRequest(
             List<BillLineRequest> lines,
             String expectedTotal,
             UUID customerId,
             List<BillPaymentRequest> payments) {
-        this(lines, expectedTotal, customerId, payments, Boolean.FALSE);
+        this(lines, expectedTotal, customerId, payments, Boolean.FALSE, null, null);
+    }
+
+    public CreateBillRequest(
+            List<BillLineRequest> lines,
+            String expectedTotal,
+            UUID customerId,
+            List<BillPaymentRequest> payments,
+            Boolean exchangeAllowed) {
+        this(lines, expectedTotal, customerId, payments, exchangeAllowed, null, null);
+    }
+
+    public CreateBillRequest(
+            List<BillLineRequest> lines,
+            String expectedTotal,
+            UUID customerId,
+            List<BillPaymentRequest> payments,
+            Boolean exchangeAllowed,
+            String extraDiscount) {
+        this(lines, expectedTotal, customerId, payments, exchangeAllowed, null, extraDiscount);
     }
 
     public boolean isExchangeAllowed() {

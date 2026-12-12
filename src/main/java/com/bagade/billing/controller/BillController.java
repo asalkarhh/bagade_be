@@ -1,6 +1,8 @@
 package com.bagade.billing.controller;
 
 import com.bagade.auth.security.AppUserPrincipal;
+import com.bagade.billing.dto.ApplyExtraDiscountRequest;
+import com.bagade.billing.dto.ApplyExtraDiscountResponse;
 import com.bagade.billing.dto.BillDetailResponse;
 import com.bagade.billing.dto.BillPreviewResponse;
 import com.bagade.billing.dto.BillSummaryResponse;
@@ -144,6 +146,16 @@ public class BillController {
             @Valid @RequestBody CollectBillPaymentRequest request,
             @AuthenticationPrincipal AppUserPrincipal principal) {
         CollectBillPaymentResponse response = billCorrectionService.collectPayment(id, request, idempotencyKey, principal.getId());
+        return ResponseEntity.status(HttpStatus.CREATED).body(response);
+    }
+
+    @PostMapping("/{id}/discounts")
+    public ResponseEntity<ApplyExtraDiscountResponse> applyExtraDiscount(
+            @PathVariable UUID id,
+            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
+            @Valid @RequestBody ApplyExtraDiscountRequest request,
+            @AuthenticationPrincipal AppUserPrincipal principal) {
+        ApplyExtraDiscountResponse response = billCorrectionService.applyExtraDiscount(id, request, idempotencyKey, principal.getId());
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 }

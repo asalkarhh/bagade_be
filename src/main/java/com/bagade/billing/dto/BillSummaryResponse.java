@@ -13,5 +13,6 @@ public record BillSummaryResponse(
         String total,
         String paid,
         String balanceDue,
-        boolean exchangeAllowed
+        boolean exchangeAllowed,
+        String extraDiscount
 ) {}
